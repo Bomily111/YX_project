@@ -112,12 +112,19 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
     if (!context) return
     context.setTransform(scale, 0, 0, scale, 0, 0)
     context.clearRect(0, 0, width, height)
-    context.lineWidth = focusedLeader ? 2.5 : 1.5
-    context.strokeStyle = focusedLeader ? '#f2fcff' : '#8de6ec'
     for (const { target, edge } of lines) {
       context.beginPath()
       context.moveTo(target.x, target.y)
       context.lineTo(edge.x, edge.y)
+      if (focusedLeader) {
+        context.moveTo(target.x + 5, target.y)
+        context.arc(target.x, target.y, 5, 0, 2 * Math.PI)
+        context.lineWidth = 5
+        context.strokeStyle = '#142734'
+        context.stroke()
+      }
+      context.lineWidth = focusedLeader ? 2.5 : 1.5
+      context.strokeStyle = focusedLeader ? '#f2fcff' : '#8de6ec'
       context.stroke()
     }
     // A leader passing another annotation must leave its text and background clear.
@@ -141,7 +148,7 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
       occupied.push({ left: point.x - radius, right: point.x + radius, top: point.y - radius, bottom: point.y + radius })
     }
     let changed = false
-    for (const { entity, preferred, optional } of [...entries.values()].sort((a, b) => Number(a.optional) - Number(b.optional))) {
+    for (const { entity, preferred, optional, leaderTarget } of [...entries.values()].sort((a, b) => Number(a.optional) - Number(b.optional))) {
       const box = screenBox(entity)
       if (!box) continue
       const choices: LabelPosition[] = [preferred]
@@ -155,7 +162,21 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
         }
       }
       for (const offset of [-24, 24, -48, 48]) choices.push({ ...preferred, x: preferred.x + offset })
-      const choice = choices.find(candidate => fits(box(candidate), viewport, occupied))
+      let choice = choices.find(candidate => fits(box(candidate), viewport, occupied))
+      const safe = viewport.safe
+      if (!choice && entity === focusedLeader && leaderTarget && safe) {
+        const target = C.SceneTransforms.worldToWindowCoordinates(scene, leaderTarget)
+        if (target && target.x >= 0 && target.x < viewport.width && target.y >= 0 && target.y < viewport.height) {
+          choice = choices.map(candidate => {
+            const rect = box(candidate)
+            return {
+              ...candidate,
+              x: candidate.x + Math.max(safe.left - rect.left, Math.min(0, safe.right - rect.right)),
+              y: candidate.y + Math.max(safe.top - rect.top, Math.min(0, safe.bottom - rect.bottom)),
+            }
+          }).find(candidate => fits(box(candidate), viewport, occupied))
+        }
+      }
       const next = choice ?? preferred
       const show = !!choice || !optional
       if (show) occupied.push(box(next))
@@ -205,8 +226,10 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
     protectTarget(position: C.Cartesian3) { protectedTargets.push(C.Cartesian3.clone(position)); schedule() },
     setLeaderFocus(entity?: C.Entity) {
       focusedLeader = entity && entries.get(entity)?.leaderTarget ? entity : undefined
+      schedule()
       scene.requestRender()
     },
+    refresh() { if (enabled) layout() },
     setEnabled(next: boolean) {
       if (enabled === next || viewer.isDestroyed()) return
       enabled = next

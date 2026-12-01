@@ -35,6 +35,7 @@ describe('agent dispatch intent gate', () => {
     expect(wantsAssemblyThenVisualReview('只给我装配和细部增强方案，不执行。')).toBe(false)
     expect(wantsAssemblyThenVisualReview('请直接执行当前钢架细部视觉分析。')).toBe(false)
     expect(wantsAssemblyThenVisualReview('请直接执行本次三台阶与后方支护装配。')).toBe(false)
+    expect(wantsAssemblyThenVisualReview('在YK2+244做班前初支交底，装配三台阶与后方15米ZZ-IVb。班组需要看清中间一小段钢架的局部构造，同时知道它在整段钢架中的位置，并保留三台阶参照。请直接装配并调整到合适的观察效果。')).toBe(true)
   })
   it('recognizes business preparation while leaving how-to questions conversational', () => {
     expect(wantsDirectSceneAssembly('目前平台支持哪些模型和资料，先不要装配')).toBe(false)

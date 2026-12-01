@@ -20,6 +20,7 @@ import { AXIAL_FAN_DUCT_ID, AXIAL_FAN_ID, JET_FAN_ID, axialFanNote } from '@/mod
 import { presentTaskScene, taskPresentationProfile } from '../TaskScenePresentation'
 import { faceSourceDescription, facePhotoCatalog, isFacePhotoResource } from '@/modules/face-sketch/resources'
 import { isThreeBenchResourceId, validateThreeBenchChainage, threeBenchDescription } from '@/modules/rock/three-bench-resource'
+import { SUPPORT_STATIONED_LENGTH_M } from '@/modules/support/test-section-layout'
 import { isTestSupportId, testSupportCatalog } from '@/modules/support/test-section-resource'
 
 import { nativeRockCatalog, isNativeRockModel, isWorkfaceResource } from '@/modules/rock/native-model-resources'
@@ -388,7 +389,7 @@ export function createSceneExplorationExecutor(
   }
   for (const resource of resources) {
     if (isThreeBenchResourceId(resource.id)) validateThreeBenchChainage(options.targetChainage ?? task.chainageRange.start)
-    if (isTestSupportId(resource.id)) validateThreeBenchChainage(options.targetChainage ?? task.chainageRange.start, (task.supportLengthM ?? 10) + 1, 0)
+    if (isTestSupportId(resource.id)) validateThreeBenchChainage(options.targetChainage ?? task.chainageRange.start, (task.supportLengthM ?? SUPPORT_STATIONED_LENGTH_M) + 1, 0)
     const continuous = continuousSupportCatalog.find(item => item.id === resource.id)
     if (continuous) planContinuousSupport(options.targetChainage ?? task.chainageRange.start, continuous.length)
   }
@@ -435,7 +436,7 @@ export function createSceneExplorationExecutor(
         module: resource.module,
         chainageRange: stageTask(task, resources, assemblyStages, index, options.targetChainage).chainageRange,
         assembledResourceIds: options.executor.getActiveState().plan?.rootResourceIds ?? [],
-        supportLengthM: stageResources(assemblyStages, index).some(item => isTestSupportId(item.id)) ? task.supportLengthM ?? 10 : undefined,
+        supportLengthM: stageResources(assemblyStages, index).some(item => isTestSupportId(item.id)) ? task.supportLengthM ?? SUPPORT_STATIONED_LENGTH_M : undefined,
         note: [...new Set(stageResources(assemblyStages, index).map(resource => resource.id === 'blast.design-data'
           ? '炮孔设计来自现有方案示例，逐孔姿态含经验值；非目标工点实测或审批设计，不据此给出药量或安全结论'
           : resource.id === 'rock.advance-drill'

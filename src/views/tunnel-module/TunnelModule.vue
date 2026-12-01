@@ -140,7 +140,7 @@ async function initializeBlast() {
     return active?.ready ? active.boundingSphere.center : active
       ? Cesium.Matrix4.getTranslation(active.modelMatrix, new Cesium.Cartesian3())
       : viewer.camera.positionWC
-  })
+  }, () => true)
   orbit = { handler: { destroy: () => navigation.destroy() }, resetFocus: () => navigation.reset() }
   const initView = new URLSearchParams(location.search).get('view')
   const finishLoading = () => {

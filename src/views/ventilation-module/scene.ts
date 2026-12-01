@@ -95,8 +95,9 @@ export function createVentilationViewer(container: HTMLElement): Cesium.Viewer {
   scene.backgroundColor = Cesium.Color.fromCssColorString('#07131f')
   // 通风粒子动画和 Model.readyEvent 都依赖连续帧；离开模块时恢复主场景的按需渲染配置。
   scene.requestRenderMode = false
-  // 保留半透明模型的深度信息，供 Cesium 原生导航与点击拾取使用。
-  scene.pickTranslucentDepth = true
+  // Cesium's translucent-depth pass can replay consumed compute commands
+  // when the shared scene is loading terrain or models.
+  scene.pickTranslucentDepth = false
   cameraController.enableCollisionDetection = false
   // 与主页面保持一致的缩放手感和距离范围。
   cameraController.zoomFactor = 1.5
@@ -115,7 +116,7 @@ export function createVentilationViewer(container: HTMLElement): Cesium.Viewer {
 
 export function releaseVentilationViewer(viewer: Cesium.Viewer): void {
   // 使尚未结束的自定义飞行动画立即失效，避免离开页面后继续改写主场景相机。
-  localFlightTokens.set(viewer, {})
+  localFlightTokens.delete(viewer)
   const snapshot = viewerSnapshots.get(viewer)
   if (snapshot) {
     const scene = viewer.scene
@@ -147,6 +148,8 @@ export function lookAtLocal(
   target: Cesium.Cartesian3,
   offset: Cesium.Cartesian3,
 ) {
+  localFlightTokens.delete(viewer)
+  viewer.camera.cancelFlight()
   const destination = Cesium.Cartesian3.add(target, offset, new Cesium.Cartesian3())
   const direction = Cesium.Cartesian3.normalize(
     Cesium.Cartesian3.subtract(target, destination, new Cesium.Cartesian3()),
@@ -173,6 +176,7 @@ export function flyToLocal(
   )
   const endUp = cameraUpForModel(endDirection)
   const camera = viewer.camera
+  camera.cancelFlight()
   const flightToken = {}
   localFlightTokens.set(viewer, flightToken)
   const startPosition = Cesium.Cartesian3.clone(camera.positionWC)
@@ -204,6 +208,7 @@ export function flyToLocal(
     camera.setView({ destination: position, orientation: { direction, up } })
     viewer.scene.requestRender()
     if (progress < 1) requestAnimationFrame(animate)
+    else localFlightTokens.delete(viewer)
   }
   requestAnimationFrame(animate)
 }
@@ -222,6 +227,7 @@ export interface ModelControlFrame {
   up: Cesium.Cartesian3
   right: Cesium.Cartesian3
   orbitSign?: 1 | -1
+  centerOrbitOnPivot?: boolean
   toLocal: (position: Cesium.Cartesian3) => Cesium.Cartesian3
   toWorld: (position: Cesium.Cartesian3) => Cesium.Cartesian3
 }
@@ -234,6 +240,7 @@ export function installModelControls(
     up: MODEL_UP,
     right: MODEL_RIGHT,
     orbitSign: -1,
+    centerOrbitOnPivot: true,
     toLocal: topicFrame.toLocal,
     toWorld: topicFrame.toWorld,
   },
@@ -315,19 +322,26 @@ export function installModelControls(
 
   const pickWorld = (screenPosition: Cesium.Cartesian2, fallback = true) => {
     let picked: Cesium.Cartesian3 | undefined
-    if (scene.pickPositionSupported && Cesium.defined(scene.pick(screenPosition))) {
+    const hit = scene.pick(screenPosition)?.primitive
+    if (hit instanceof Cesium.PointPrimitive) {
+      picked = hit.position
+    } else if (hit instanceof Cesium.Model && !scene.pickTranslucentDepth && hit.color?.alpha < 1) {
+      // The opaque depth behind a translucent lining may belong to terrain.
+      return pointOnViewPlane(screenPosition, pivot)
+    } else if (hit && scene.pickPositionSupported) {
       try {
-        const depthPoint = scene.pickPosition(screenPosition)
-        const pickLimit = Math.min(MAX_DISTANCE, Math.max(100, Cesium.Cartesian3.distance(camera.positionWC, pivot) * 4))
-        if (Cesium.defined(depthPoint) && Cesium.Cartesian3.distance(camera.positionWC, depthPoint) <= pickLimit) picked = Cesium.Cartesian3.clone(depthPoint)
+        picked = scene.pickPosition(screenPosition)
       } catch {
         // 模型尚未完成深度写入时退回当前观察平面。
       }
     }
-    return picked ?? (fallback ? pointOnViewPlane(screenPosition, pivot) : undefined)
+    const pickLimit = Math.min(MAX_DISTANCE, Math.max(100, Cesium.Cartesian3.distance(camera.positionWC, pivot) * 4))
+    if (picked && Cesium.Cartesian3.distance(camera.positionWC, picked) <= pickLimit) return Cesium.Cartesian3.clone(picked)
+    return fallback ? pointOnViewPlane(screenPosition, pivot) : undefined
   }
 
   const begin = (nextMode: 'orbit' | 'pan', event: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
+    localFlightTokens.delete(viewer)
     mode = nextMode
     copyPointer(event.position)
     if (nextMode === 'orbit') {
@@ -357,14 +371,18 @@ export function installModelControls(
   }
 
   const orbitByPixels = (dx: number, dy: number) => {
+    if (dx === 0 && dy === 0) return
     const localPivot = frame.toLocal(pivot)
     const localCamera = frame.toLocal(camera.positionWC)
     const offset = Cesium.Cartesian3.subtract(localCamera, localPivot, new Cesium.Cartesian3())
-    const distance = Math.max(Cesium.Cartesian3.magnitude(offset), MIN_DISTANCE)
+    const distance = Cesium.Cartesian3.magnitude(offset)
+    if (distance < Cesium.Math.EPSILON6) return
     const horizontal = Math.hypot(offset.x, offset.z)
     const yaw = Math.atan2(offset.x, offset.z) + dx * ORBIT_SPEED * (frame.orbitSign ?? 1)
     const currentPitch = Math.atan2(offset.y, horizontal)
-    const pitch = Cesium.Math.clamp(currentPitch + dy * ORBIT_SPEED, -1.47, 1.47)
+    // A preset top view can start past the interactive pitch limit. Allow
+    // movement away from the pole without clamping the first drag to the limit.
+    const pitch = Cesium.Math.clamp(currentPitch + dy * ORBIT_SPEED, Math.min(-1.47, currentPitch), Math.max(1.47, currentPitch))
     const projected = Math.cos(pitch) * distance
     const localPosition = new Cesium.Cartesian3(
       localPivot.x + Math.sin(yaw) * projected,
@@ -372,7 +390,24 @@ export function installModelControls(
       localPivot.z + Math.cos(yaw) * projected,
     )
     const position = frame.toWorld(localPosition)
-    setLookAt(position, pivot)
+    if (frame.centerOrbitOnPivot) {
+      setLookAt(position, pivot)
+      return
+    }
+    // Rotate the viewing direction and up by the same rotation as the
+    // camera position, keeping an off-centre pivot at its screen position.
+    const before = Cesium.Cartesian3.subtract(camera.positionWC, pivot, new Cesium.Cartesian3())
+    const after = Cesium.Cartesian3.subtract(position, pivot, new Cesium.Cartesian3())
+    Cesium.Cartesian3.normalize(before, before)
+    Cesium.Cartesian3.normalize(after, after)
+    const axis = Cesium.Cartesian3.cross(before, after, new Cesium.Cartesian3())
+    const sine = Cesium.Cartesian3.magnitude(axis)
+    if (sine < Cesium.Math.EPSILON10) return
+    const angle = Math.atan2(sine, Cesium.Cartesian3.dot(before, after))
+    const rotation = Cesium.Matrix3.fromQuaternion(Cesium.Quaternion.fromAxisAngle(axis, angle))
+    const direction = Cesium.Matrix3.multiplyByVector(rotation, camera.directionWC, new Cesium.Cartesian3())
+    const up = Cesium.Matrix3.multiplyByVector(rotation, camera.upWC, new Cesium.Cartesian3())
+    camera.setView({ destination: position, orientation: { direction, up } })
   }
 
   const zoomAt = (screenPosition: Cesium.Cartesian2, zoomIn: boolean, factor?: number) => {
@@ -408,11 +443,13 @@ export function installModelControls(
   }
 
   const wheel = (delta: number) => {
+    localFlightTokens.delete(viewer)
     zoomAt(lastPointer, delta > 0)
     scene.requestRender()
   }
 
   const pinchStart = (event: Cesium.ScreenSpaceEventHandler.TwoPointEvent) => {
+    localFlightTokens.delete(viewer)
     pinching = true
     mode = null
     const center = midpoint(event.position1, event.position2)

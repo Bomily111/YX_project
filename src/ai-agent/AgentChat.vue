@@ -167,6 +167,7 @@ import { wantsAssemblyThenVisualReview } from './AgentDispatchIntent'
 import { AGENT_SCENE_RESOURCES } from '@/platform/tasks/samples/SceneExplorationWorkflow'
 import { modelerSupportCatalog } from '@/modules/support/modeler-resources'
 import { testSupportCatalog, isTestSupportId } from '@/modules/support/test-section-resource'
+import { SUPPORT_STATIONED_LENGTH_M } from '@/modules/support/test-section-layout'
 import { transientScenarioCatalog } from '@/modules/ventilation/transient-catalog'
 import { thermalSnapshotCatalog } from '@/modules/ventilation/thermal-catalog'
 import { isNativeRockModel, nativeRockCatalog, WORKFACE_SURFACE_ID, WORKFACE_BACKING_ID } from '@/modules/rock/native-model-resources'
@@ -211,7 +212,7 @@ const taskForm = reactive<{
   start: number; end: number; maxLoadMb: number; resourceIds: string[]; nextResourceId: string
   targetMileage:string;supportLengthM:number;combineResources:boolean
 }>({ kind: 'quality-check', description: '', tunnelId: '', start: 1346, end: 1356,
-  maxLoadMb: 1400, resourceIds: [], nextResourceId: 'rock.design-grade',targetMileage:'',supportLengthM:10,combineResources:true })
+  maxLoadMb: 1400, resourceIds: [], nextResourceId: 'rock.design-grade',targetMileage:'',supportLengthM:SUPPORT_STATIONED_LENGTH_M,combineResources:true })
 const sceneResourceIds: readonly string[] = AGENT_SCENE_RESOURCES
 const sceneResourceLabels: Record<string, string> = {
   'rock.design-grade': '围岩设计分级',
@@ -277,7 +278,7 @@ const publishAssembledScene = (status: AgentTaskWorkflowStatus): void => {
     targetMileage: chainageService.format(stage.chainageRange.start),
     taskId: status.taskId,
     taskDescription: status.taskDescription,
-    resources: stage.assembledResourceIds.map(id => ({ id, label: (sceneResourceLabels[id] ?? id) + (isTestSupportId(id) ? ` · ${stage.supportLengthM ?? 10}米` : '') })),
+    resources: stage.assembledResourceIds.map(id => ({ id, label: (sceneResourceLabels[id] ?? id) + (isTestSupportId(id) ? ` · ${stage.supportLengthM ?? SUPPORT_STATIONED_LENGTH_M}米` : '') })),
   })
 }
 const workflowToolNames = new Set([
@@ -519,7 +520,7 @@ const send = async () => {
             streaming.value = false
             streamBuffer.value = ''
             const ids: string[] = Array.isArray(parsed.assembledResourceIds) ? parsed.assembledResourceIds : []
-            const supportLength = parsed.supportLengthM ?? parsed.lastCompletedStage?.supportLengthM ?? 10
+            const supportLength = parsed.supportLengthM ?? parsed.lastCompletedStage?.supportLengthM ?? SUPPORT_STATIONED_LENGTH_M
             const resources = ids.map(id => (sceneResourceLabels[id] ?? id) + (isTestSupportId(id) ? ` · ${supportLength}米` : '')).join('、')
             const span = parsed.supportSpan
             const design = parsed.blastDesign

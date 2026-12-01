@@ -8,6 +8,7 @@ import { captureTaskViewportTarget, fitTaskCameraToViewport } from './TaskViewpo
 import { getActiveJetFan, getJetFanPlacement, JET_FAN_ID } from '@/modules/ventilation/axial-fan-resource'
 
 const active = new WeakMap<C.Viewer, { restore: (camera: boolean) => void; range: { start: number; end: number } }>()
+export const hasTaskTunnelSection = (viewer: C.Viewer) => active.has(viewer)
 
 export function clearTaskTunnelSection(viewer: C.Viewer, restoreCamera = false) {
   const current = active.get(viewer)
@@ -21,6 +22,21 @@ export function clearTaskTunnelSection(viewer: C.Viewer, restoreCamera = false) 
 export function showTaskTunnelSection(viewer: C.Viewer, ids: readonly string[], chainage: number) {
   const current = active.get(viewer)
   if (current) return current.range
+  const section = installTaskTunnelSection(viewer, ids, chainage, true)
+  active.set(viewer, section)
+  return section.range
+}
+
+export function showReviewTunnelSection(viewer: C.Viewer, ids: readonly string[], chainage: number) {
+  if (active.has(viewer)) throw Error('当前视窗已有隧道侧剖')
+  const section = installTaskTunnelSection(viewer, ids, chainage, false)
+  active.set(viewer, section)
+  return () => {
+    if (active.get(viewer) === section) clearTaskTunnelSection(viewer)
+  }
+}
+
+function installTaskTunnelSection(viewer: C.Viewer, ids: readonly string[], chainage: number, reframe: boolean) {
   const excavation = ids.some(isThreeBenchResourceId) ? getActiveThreeBenchModel() : undefined
   const support = getTestSectionSupportSummaries(ids)[0]
   const supportModels = getTestSectionSupportModels(ids).filter(model => model.ready)
@@ -79,26 +95,27 @@ export function showTaskTunnelSection(viewer: C.Viewer, ids: readonly string[], 
     viewer.scene.requestRender()
   }
   try {
-    const sphere = C.BoundingSphere.fromBoundingSpheres([excavation.boundingSphere, ...supportModels.map(model => model.boundingSphere),...(jet?.ready?[jet.boundingSphere]:[])])
-    camera.cancelFlight()
-    camera.viewBoundingSphere(sphere, new C.HeadingPitchRange(station.heading + 1.38, -.28, Math.max(38, sphere.radius * 2.55)))
-    camera.lookAtTransform(C.Matrix4.IDENTITY)
-    fitTaskCameraToViewport(viewer, sphere)
+    if (reframe) {
+      const sphere = C.BoundingSphere.fromBoundingSpheres([excavation.boundingSphere, ...supportModels.map(model => model.boundingSphere),...(jet?.ready?[jet.boundingSphere]:[])])
+      camera.cancelFlight()
+      camera.viewBoundingSphere(sphere, new C.HeadingPitchRange(station.heading + 1.38, -.28, Math.max(38, sphere.radius * 2.55)))
+      camera.lookAtTransform(C.Matrix4.IDENTITY)
+      fitTaskCameraToViewport(viewer, sphere)
+    }
     const towardCamera = C.Cartesian3.dot(C.Cartesian3.subtract(camera.positionWC, origin, new C.Cartesian3()), lateral) > 0 ? lateral : opposite(lateral)
     for (const plane of [localPlane(atDistance(towardCamera, -0.65), opposite(towardCamera)),
       localPlane(atDistance(along, start - chainage), along), localPlane(atDistance(along, end - chainage), opposite(along))]) {
       collection.add(plane)
       added.push(plane)
     }
-    shell.color = C.Color.WHITE.withAlpha(.62)
+    shell.color = reframe ? C.Color.WHITE.withAlpha(.62) : original.color.withAlpha(Math.min(original.color.alpha, .24))
     collection.edgeColor = C.Color.fromCssColorString('#83d8e0')
     collection.edgeWidth = 1
     const range = { start, end }
-    active.set(viewer, { restore, range })
     viewer.scene.requestRender()
-    return range
+    return { restore, range }
   } catch (error) {
-    restore(true)
+    restore(reframe)
     throw error
   }
 }

@@ -337,6 +337,9 @@ async function ensureScene() {
   previousCenterlineShow = centerlineEntity.show
   centerlineEntity.show = centerlineVisible.value
   cameraControls = installModelControls(viewer, () => orbitFocus, updateActiveFocus)
+  // Start the entry view before the resource await so loading cannot retake
+  // the camera after the user has begun to navigate.
+  focusCfd()
   }
   loadingText.value = '加载隧道 GLB 模型…'
   registerVentilationModule()
@@ -350,8 +353,6 @@ async function ensureScene() {
   if (!model) throw new Error('[ventilation] 通风隧道模型未完成注册')
   if (model.ready) overviewRadius = model.boundingSphere.radius
   else model.readyEvent.addEventListener(() => { overviewRadius = model.boundingSphere.radius })
-  // 首次进入直接观察 CFD 计算区间，不再从完整隧道远景开始。
-  focusCfd()
   pickHandler = createScreenSpaceEventHandler('ventilation.pick', viewer.scene.canvas)
   pickHandler.setInputAction((event: any) => {
     if (cameraControls?.isInteracting()) return
@@ -360,11 +361,8 @@ async function ensureScene() {
       pickedInfo.value = picked.id
       activeChainage.value = picked.id.chainage
       activeTunnel.value = picked.id.tunnel || activeTunnel.value
-      if (viewer?.scene.pickPositionSupported) {
-        try {
-          const position = viewer.scene.pickPosition(event.position)
-          if (Cesium.defined(position)) placeMileageMarker(position, activeTunnel.value, activeChainage.value)
-        } catch { /* 深度拾取未就绪时保留信息卡反馈。 */ }
+      if (picked.primitive instanceof Cesium.PointPrimitive) {
+        placeMileageMarker(picked.primitive.position, activeTunnel.value, activeChainage.value)
       }
     }
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK)

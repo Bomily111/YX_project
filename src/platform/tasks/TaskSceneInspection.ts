@@ -7,6 +7,7 @@ import type { AgentTaskWorkflowStatus } from './TaskWorkflowBridge'
 import type { ResourceRegistry } from '@/platform/resources/ResourceRegistry'
 import type { ResourceRuntimeState } from '@/platform/resources/ResourceManager'
 import { inspectTaskSphereViewport } from './TaskViewport'
+import {supportFocusLensState} from './SupportFocusLens'
 
 /** Snapshot only: no loads, renders, camera writes or geometry modifications. */
 export function inspectTaskScene(status: AgentTaskWorkflowStatus, registry: ResourceRegistry,
@@ -40,7 +41,7 @@ export function inspectTaskScene(status: AgentTaskWorkflowStatus, registry: Reso
     ))).filter(value => value !== '{}'))]
     let unobserved = 0, ready = 0, hidden = 0, pending = 0
     const spheres: C.BoundingSphere[] = []
-    const displayStyles:Array<{targetId:string;show:boolean;colorRgba:number[]|null;colorBlendMode:C.Model['colorBlendMode'];colorBlendAmount:number}>=[]
+    const displayStyles:Array<{targetId:string;show:boolean;colorRgba:number[]|null;colorBlendMode:C.Model['colorBlendMode'];colorBlendAmount:number;focusLens:ReturnType<typeof supportFocusLensState>}>=[]
     const components=new Map<string,{component:string;visibleNodes:number;totalNodes:number;generatedGeometryAvailable:boolean}>()
     const componentSources=new Map<string,{spacings:Set<number>;offsets:Set<number>;segments:Set<number>}>()
     const componentPoints=new Map<string,C.Cartesian3[]>()
@@ -51,14 +52,14 @@ export function inspectTaskScene(status: AgentTaskWorkflowStatus, registry: Reso
       if (object.show === false) hidden++
       if (!object.ready) { pending++; continue }
       ready++
-      displayStyles.push({targetId:target.id,show:object.show,colorRgba:object.color?Array.from(C.Color.pack(object.color,[])):null,colorBlendMode:object.colorBlendMode,colorBlendAmount:object.colorBlendAmount})
+      displayStyles.push({targetId:target.id,show:object.show,colorRgba:object.color?Array.from(C.Color.pack(object.color,[])):null,colorBlendMode:object.colorBlendMode,colorBlendAmount:object.colorBlendAmount,focusLens:supportFocusLensState(object)})
       if(Array.isArray(target.metadata?.groups))for(const group of target.metadata.groups){
         if(typeof group?.component!=='string'||typeof group?.name!=='string')continue
         const node=read(()=>object.getNode(group.name),undefined)
         if(!node)continue
         const entry=components.get(group.component)??{component:group.component,visibleNodes:0,totalNodes:0,generatedGeometryAvailable:true}
-        entry.generatedGeometryAvailable=entry.generatedGeometryAvailable&&target.metadata?.layout==='1064m-component-example'&&validGeneratedBounds(group.generatedBounds);entry.totalNodes++;if(object.show&&node.show)entry.visibleNodes++;components.set(group.component,entry)
-        if(target.metadata?.layout==='1064m-component-example'&&validGeneratedBounds(group.generatedBounds)){
+        entry.generatedGeometryAvailable=entry.generatedGeometryAvailable&&validGeneratedBounds(group.generatedBounds);entry.totalNodes++;if(object.show&&node.show)entry.visibleNodes++;components.set(group.component,entry)
+        if(validGeneratedBounds(group.generatedBounds)){
           const points=componentPoints.get(group.component)??[]
           points.push(...generatedBoundsWorldPoints(group.generatedBounds,object.modelMatrix));componentPoints.set(group.component,points)
         }

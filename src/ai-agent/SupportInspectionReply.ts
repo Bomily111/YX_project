@@ -1,7 +1,9 @@
 import type {supportSectionComparison} from '@/modules/support/section-comparison'
 import type {supportReviewEvidence} from '@/modules/support/review-evidence'
+import {supportComponentLabel} from '@/modules/support/component-labels'
 interface SupportInspectionReport {
  type:string;lengthM:number;layout:string;note?:string
+ missingComponents?:string[]
  components:{label:string;visible:boolean;spacingM:number[];stations:number|null}[]
  reviewEvidence?:ReturnType<typeof supportReviewEvidence>
  sourceSectionComparison?:ReturnType<typeof supportSectionComparison>|null
@@ -13,6 +15,7 @@ export function formatSupportInspection(supports:readonly SupportInspectionRepor
      lines.push(...support.components.map(c=>`${c.label}：${c.visible?'显示':'隐藏'}；${c.spacingM.length?`布置间距${c.spacingM.join('/')}米，${c.stations}个布置站位。`:'原模型分组，构件间距未核验。'}`))
      lines.push(support.layout==='1064m-component-example'?'按1064米示例装配；布置站位数不等于单根杆件数量，示例参数不代表现场设计。':support.note??'')
    }else lines.push(support.note??'当前源模型未提供独立构件分组，不能查询各构件间距或显隐。')
+   if(support.missingComponents?.length)lines.push(`源单元缺少参考记录中的${support.missingComponents.map(supportComponentLabel).join('、')}。`)
    if(/断面|宽|高|尺寸/.test(request)){
      const comparison=support.sourceSectionComparison
      if(comparison?.envelopes.length){

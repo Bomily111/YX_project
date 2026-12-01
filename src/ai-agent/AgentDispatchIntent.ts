@@ -86,7 +86,7 @@ export function wantsAssemblyThenVisualReview(message: string): boolean {
   if (wantsScenePreflight(message) || /只读|仅查询|先别|暂不|不执行|只(?:要|看|做|给|生成).{0,10}(?:计划|方案|装配)|(?:不要|不必|无需|请勿).{0,8}(?:执行|装配|增强|显露|避让|切换|移动相机|改.{0,4}显示)/.test(message)) return false
   return (wantsTaskExecution(message) || /(?:请|麻烦)[^。！？]{0,45}(?:装配|构建|搭建)/.test(message))
     && /(?:装配|构建|搭建)/.test(message)
-    && /(?:视觉分析|视觉增强|细部|显露|暂避|避让|剖开|暖色|局部取景)/.test(message)
+    && /(?:视觉分析|视觉增强|细部|显露|暂避|避让|剖开|暖色|局部取景|施工交底|班前.{0,8}交底|局部构造|沿程位置|观察效果|支护.{0,8}复核)/.test(message)
 }
 
 export function wantsOverviewThenDetail(message: string): boolean {

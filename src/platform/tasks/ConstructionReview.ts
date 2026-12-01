@@ -75,11 +75,11 @@ export function reviewStationGap(references: readonly ConstructionReviewReferenc
   return cloud && fan ? Math.abs(cloud.start - fan.start) : undefined
 }
 
-export const blastHandoffEvents: readonly { label: string; required: string; reference?: ReviewReferenceRole }[] = [
-  { label: '起爆', required: '起爆时刻、断面编号', reference: 'blast-cloud' },
-  { label: '启风', required: '启风时刻、设备编号', reference: 'jet-fan' },
-  { label: '现场采样', required: '采样时刻、测点里程与读数' },
-  { label: '出渣交接', required: '签认时刻、接班记录' },
+export const blastHandoffEvents = [
+  { kind: 'blast', label: '起爆', required: '起爆时刻、断面编号', reference: 'blast-cloud' },
+  { kind: 'fan-start', label: '启风', required: '启风时刻、设备编号', reference: 'jet-fan' },
+  { kind: 'sampling', label: '现场采样', required: '采样时刻、测点里程与读数', reference: undefined },
+  { kind: 'handoff', label: '出渣交接', required: '签认时刻、接班记录', reference: undefined },
 ] as const
 
 const selection = shallowRef<ConstructionReviewSelection>()

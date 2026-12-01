@@ -2229,6 +2229,7 @@ function imageLoaded(image, generation, onReady) {
   //Copy the global background colour
   colours.palette.background = new Colour(state.properties.background);
   colours.update();
+  Previous.SVData[0]?.scene.requestRender();
 
   info.hide(); //Status
 
@@ -2299,7 +2300,8 @@ function autoResize() {
   if (volume) {
     volume.width = 0; //volume.canvas.width = window.innerWidth;
     volume.height = 0; //volume.canvas.height = window.innerHeight;
-    // volume.draw();
+    volume.properties.firstLoop = true;
+    Previous.SVData[0]?.scene.requestRender();
   }
 }
 

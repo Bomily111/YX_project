@@ -14,7 +14,7 @@
 
       <nav class="rsd-tree">
         <button
-          v-for="(item, index) in stages"
+          v-for="item in entries"
           :key="item.key"
           type="button"
           class="rsd-node"
@@ -43,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-type RockDirectoryNode = 'baseline' | 'prediction' | 'correction' | 'monitoring'
+type RockDirectoryNode = 'design' | 'field' | 'research'
 
 defineProps<{
   show: boolean
@@ -65,11 +65,10 @@ const otherModules: { key: PlatformModule; label: string; icon: string }[] = [
   { key: 'dispatch', label: '装备调度', icon: '◎' },
 ]
 
-const stages: { key: RockDirectoryNode; label: string; description: string }[] = [
-  { key: 'baseline', label: '设计基准', description: '勘察设计资料与分级区段' },
-  { key: 'prediction', label: '超前预测', description: '属性维度与超前地质预报' },
-  { key: 'correction', label: '揭露校正', description: '掌子面揭露与模型修正' },
-  { key: 'monitoring', label: '监测预警', description: '实时监测数据与风险预警' },
+const entries: { key: RockDirectoryNode; label: string }[] = [
+  { key: 'design', label: '设计数据' },
+  { key: 'field', label: '现场数据' },
+  { key: 'research', label: '其他课题数据' },
 ]
 
 </script>

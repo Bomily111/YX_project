@@ -9,6 +9,10 @@
     </div>
     <button type="button" data-testid="support-layers-reset" @click="reset">恢复示例显隐</button>
     <small>仅控制当前已有构件，隐藏外壳可查看内部布置。</small>
+    <div v-for="section in stationedSections" :key="section.id" data-testid="support-stationed-section">
+      <small>{{ section.note }}</small>
+      <small v-if="section.missingComponents.length">源单元缺少参考记录中的{{ section.missingComponents.map(supportComponentLabel).join('、') }}。</small>
+    </div>
     <details v-if="baselines.length" class="source-baseline" data-testid="support-source-baseline">
       <summary>源断面核对 · 尚未通过工程适用性验收</summary>
       <div v-for="baseline in baselines" :key="baseline.id">
@@ -34,13 +38,21 @@
 import {ref,watch} from 'vue'
 import TaskSupportSectionCompare from './TaskSupportSectionCompare.vue'
 import {getTaskSupportLayers,getTestSectionSupportSummaries,setTaskSupportLayer,supportLayerRevision} from '@/modules/support/test-section-resource'
+import {SUPPORT_STATIONED_LAYOUT} from '@/modules/support/stationed-support-section'
+import {supportComponentLabel} from '@/modules/support/component-labels'
 import profile from '@/modules/face-sketch/tunnel-normal-sections.json'
 const props=defineProps<{resourceIds:string[]}>()
 const layers=ref<ReturnType<typeof getTaskSupportLayers>>([]),error=ref('')
 const baselines=ref<ReturnType<typeof getTestSectionSupportSummaries>>([])
+const stationedSections=ref<ReturnType<typeof getTestSectionSupportSummaries>>([])
 const tunnelWidth=Math.max(...profile.sections[0]!.outline.map(p=>p[0]!))-Math.min(...profile.sections[0]!.outline.map(p=>p[0]!))
 const labels:Record<string,string>={primary_concrete:'初支混凝土',secondary_lining:'二次衬砌',steel_arch:'钢拱架',lattice_arch:'格栅拱架',primary_mesh:'初支钢筋网',system_anchor:'系统锚杆',lock_foot_anchor:'锁脚锚杆',advance_support:'超前支护'}
-const refresh=()=>{layers.value=getTaskSupportLayers(props.resourceIds);baselines.value=getTestSectionSupportSummaries(props.resourceIds).filter(s=>s.layout==='1064m-component-example')}
+const refresh=()=>{
+  layers.value=getTaskSupportLayers(props.resourceIds)
+  const summaries=getTestSectionSupportSummaries(props.resourceIds)
+  baselines.value=summaries.filter(s=>s.layout==='1064m-component-example')
+  stationedSections.value=summaries.filter(s=>s.layout===SUPPORT_STATIONED_LAYOUT)
+}
 watch(()=>props.resourceIds,()=>{error.value='';refresh()},{immediate:true})
 watch(supportLayerRevision,refresh)
 function toggle(layer:typeof layers.value[number],visible:boolean){

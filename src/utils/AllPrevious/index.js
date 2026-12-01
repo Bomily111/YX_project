@@ -41,9 +41,8 @@ export default class Previous {
 
     Previous.SVData = []; // 代替之前的globe全局变量
     Previous.SVData[0] = viewer;
-    Previous.volumeLoopGeneration = (Previous.volumeLoopGeneration || 0) + 1;
-    this.volumeLoopGeneration = Previous.volumeLoopGeneration;
-    this.drawVolume();
+    Previous.stopVolumeLoop();
+    this.drawVolume(viewer);
   }
 
   /**
@@ -292,42 +291,20 @@ export default class Previous {
     this.stone = undefined;
   }
 
-  drawVolume() {
-    const generation = this.volumeLoopGeneration;
-    let lastVolumeDrawAt = 0;
-    let lastCameraMatrix;
-    let lastProjectionMatrix;
-    let lastCanvasSize;
-    let lastRenderer;
-    const loopRender = (frameTime = 0) => {
-      if (generation !== Previous.volumeLoopGeneration) return;
-      const viewer = Previous.SVData[0];
-      if (!viewer || (typeof viewer.isDestroyed === 'function' && viewer.isDestroyed())) return;
-      requestAnimationFrame(loopRender);
-      // The volume overlay only changes when the camera, viewport or renderer
-      // changes. Repeated ray marching on a static view can starve the UI,
-      // particularly with software WebGL.
+  drawVolume(viewer) {
+    let wasVisible = false;
+    // Submit the overlay with the same camera as the Cesium frame underneath.
+    Previous.removeVolumeRenderListener = viewer.scene.postRender.addEventListener(() => {
       const renderer = Previous.SVData[1];
-      if (!renderer || frameTime - lastVolumeDrawAt < 50) return;
-      const matrix = viewer.camera.viewMatrix;
-      const cameraMatrix = Array.from(matrix);
-      const projectionMatrix = Array.from(viewer.camera.frustum.projectionMatrix);
-      const canvas = viewer.canvas;
-      const canvasSize = `${canvas.width}x${canvas.height}`;
-      const cameraChanged = !lastCameraMatrix || cameraMatrix.some((value, index) => value !== lastCameraMatrix[index]);
-      const projectionChanged = !lastProjectionMatrix || projectionMatrix.some((value, index) => value !== lastProjectionMatrix[index]);
-      if (renderer === lastRenderer && !cameraChanged && !projectionChanged && canvasSize === lastCanvasSize) return;
-      lastVolumeDrawAt = frameTime;
-      lastRenderer = renderer;
-      lastCameraMatrix = cameraMatrix;
-      lastProjectionMatrix = projectionMatrix;
-      lastCanvasSize = canvasSize;
-      renderer.draw();
-    };
-    loopRender();
+      const visible = !!renderer && Previous.SVData.showVolume;
+      if (visible && !wasVisible) renderer.properties.firstLoop = true;
+      if (renderer && (visible || wasVisible)) renderer.draw();
+      wasVisible = visible;
+    });
   }
 }
 
 Previous.stopVolumeLoop = () => {
-  Previous.volumeLoopGeneration = (Previous.volumeLoopGeneration || 0) + 1;
+  Previous.removeVolumeRenderListener?.();
+  Previous.removeVolumeRenderListener = undefined;
 };

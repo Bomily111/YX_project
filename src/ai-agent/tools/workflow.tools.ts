@@ -311,7 +311,7 @@ export const workflowTools: ToolRegistration[] = [
       })
     },
   },
- {module:'common',tool:{name:'plan_task_visual_review',description:'为当前已完成场景规划视觉分析目标：依据本轮用户原话指定分析目的、实际重点资源和1至3个待回答问题。平台读取本轮场景快照并生成有限候选及完成条件。只更新分析计划显示，不改相机、模型、源数据，不新建任务。source-review没有相机动作。',input_schema:{type:'object',properties:{objective:{type:'string',enum:[...visualObjectives]},focusComponent:{type:'string',description:'可选构件显露，仅component-detail或spatial-relation且重点为一种当前support.test-section资源；先从inspect_task_scene的componentDisplay读取真实component，再原样传入。整体关系时暂避混凝土外壳并保留其他构件，细部时单独显露此组并暂避其他已识别组，恢复精确还原。不猜测未返回的构件。'},emphasis:{type:'string',enum:['source','material-focus'],description:'可选支护重点着色，默认source；暖色仅表示当前重点，不是风险分级。不改地质语义色标。'},referenceScope:{type:'string',enum:['full','near-support'],description:'未指定时保留当前裁剪范围。full在TSP任务恢复原显示范围再整体取景；仅TSP解释体与支护空间关系可选near-support，组合近端剖切和局部取景；不表示全体范围入镜。'},focusResourceIds:{type:'array',minItems:1,items:{type:'string'},description:'仅列本任务重点对象；near-support与material-focus组合只列已装配支护ID，围岩自动保留为参照，不加入重点。'},questions:{type:'array',minItems:1,maxItems:3,items:{type:'string'}}},required:['objective','focusResourceIds','questions']}},executor:async input=>JSON.stringify({ok:true,action:'plan_task_visual_review',taskId:getTaskWorkflowController().getStatus().taskId,review:planTaskVisualReview(input as any)})},
+ {module:'common',tool:{name:'plan_task_visual_review',description:'为当前已完成场景规划视觉分析目标：依据本轮用户原话指定分析目的、实际重点资源和1至3个待回答问题。平台读取本轮场景快照并生成有限候选及完成条件。只更新分析计划显示，不改相机、模型、源数据，不新建任务。source-review没有相机动作。',input_schema:{type:'object',properties:{objective:{type:'string',enum:[...visualObjectives]},supportLens:{type:'boolean',description:'支护局部细节与沿程布置同时观察时可自主选焦点透镜，需提供已观察的focusComponent。中心暖色实体、周边淡化轮廓。中心和半径由平台计算。执行后读取displayStyles.focusLens，支持恢复。'},focusComponent:{type:'string',description:'可选构件显露，仅component-detail或spatial-relation且重点为一种当前support.test-section资源；先从inspect_task_scene的componentDisplay读取真实component，再原样传入。整体关系时暂避混凝土外壳并保留其他构件，细部时单独显露此组并暂避其他已识别组，恢复精确还原。不猜测未返回的构件。'},emphasis:{type:'string',enum:['source','material-focus'],description:'可选支护重点着色，默认source；暖色仅表示当前重点，不是风险分级。不改地质语义色标。'},referenceScope:{type:'string',enum:['full','near-support'],description:'未指定时保留当前裁剪范围。full在TSP任务恢复原显示范围再整体取景；仅TSP解释体与支护空间关系可选near-support，组合近端剖切和局部取景；不表示全体范围入镜。'},focusResourceIds:{type:'array',minItems:1,items:{type:'string'},description:'仅列本任务重点对象；near-support与material-focus组合只列已装配支护ID，围岩自动保留为参照，不加入重点。'},questions:{type:'array',minItems:1,maxItems:3,items:{type:'string'}}},required:['objective','focusResourceIds','questions']}},executor:async input=>JSON.stringify({ok:true,action:'plan_task_visual_review',taskId:getTaskWorkflowController().getStatus().taskId,review:planTaskVisualReview(input as any)})},
  {module:'common',tool:{name:'apply_task_visual_review',description:'执行当前已校验视觉计划的受控策略；先规划，校验任务未变和对象就绪。每场景最多2次，重新规划/恢复不重置预算。可包含取景、TSP显式full恢复原显示范围、near-support近端剖切及局部取景、material-focus支护暖色显示；不改源几何、体素或色标；仅focusComponent候选调整已声明构件节点显隐并可精确恢复。返回前后实际反馈，不宣称工程验收。',input_schema:{type:'object',properties:{taskId:{type:'string'}},required:['taskId']}},executor:async input=>JSON.stringify({ok:true,action:'apply_task_visual_review',taskId:input.taskId,review:applyTaskVisualReview(String(input.taskId))})},
  {module:'common',tool:{name:'restore_task_visual_review',description:'恢复当前任务第一次视觉分析前的相机、取景目标及已保存的裁剪/支护表达，保留装配对象和无关显示；构件显露候选还原分析前节点显隐。成功后restoredFeedback为恢复时快照，feedback.before/after仅历史；失败不能宣称已恢复，可在故障解除后重试，预算不重置。任务变化拒绝旧计划。',input_schema:{type:'object',properties:{taskId:{type:'string'}},required:['taskId']}},executor:async input=>JSON.stringify({ok:true,action:'restore_task_visual_review',taskId:input.taskId,review:restoreTaskVisualReview(String(input.taskId))})},
 
@@ -608,6 +608,7 @@ export const workflowTools: ToolRegistration[] = [
         focusTunnelSegmentAt(targetChainage, viewer)
       }
       else clearFocusedTunnelSegment(viewer)
+      const support = outcome.ok && getTestSectionSupportSummaries(resourceIds)[0]
       return JSON.stringify({ action: 'assemble_scene_at_mileage', targetMileage, requestedMileage,
         resourceReasons,
         ...(!outcome.ok && canRetrySceneLoad(outcome.status) && resourceIds.every(id => {
@@ -616,6 +617,9 @@ export const workflowTools: ToolRegistration[] = [
         }) ? { recovery: { kind: 'retry-scene-load', taskId: outcome.status.taskId } } : {}),
         assembledResourceIds: outcome.status.lastCompletedStage?.assembledResourceIds ?? [],
         supportLengthM: outcome.status.lastCompletedStage?.supportLengthM,
+        ...(support ? { supportSection: { type:support.supportType, lengthM:support.lengthM,
+          layout:support.layout, sourceSegment:support.sourceSegment??null, sourceStatus:support.sourceStatus??null,
+          missingComponents:support.missingComponents??[], note:support.note } } : {}),
         ...(outcome.ok && resourceIds.includes('blast.design-data') ? { blastDesign: getBlastDesignSummary() } : {}),
         ...outcome, ...outcome.status,
         ...(outcome.ok && resourceIds.includes(ALTERNATING_SUPPORT_ID)

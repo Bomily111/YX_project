@@ -13,6 +13,7 @@ import { suspendTaskVolumeDomain } from './TaskVolumeDomain'
 import { getFocusedTunnelSegment, getTunnelGlbSegment } from '@/utils/Common/DrawLine'
 import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
 import { installReviewLabelLayout } from './ConstructionReviewLabelLayout'
+import { showReviewTunnelSection } from './TaskTunnelSection'
 
 export function formatReviewReference(reference: ConstructionReviewReference) {
   const start = chainageService.format(reference.start)
@@ -28,20 +29,30 @@ export function focusConstructionReview(viewer: C.Viewer, selection: Constructio
   else focusTaskCamera(viewer, ids, anchor, view)
 }
 
-export function captureReviewAssemblyView(viewer: C.Viewer, ids: readonly string[]) {
+function captureReviewCamera(viewer: C.Viewer) {
   const camera = viewer.camera
   const destination = C.Cartesian3.clone(camera.positionWC)
   const orientation = { direction: C.Cartesian3.clone(camera.directionWC), up: C.Cartesian3.clone(camera.upWC) }
+  const transform = C.Matrix4.clone(camera.transform)
   const view = taskCameraSelection.value
   const restoreViewport = captureTaskViewportTarget(viewer)
-  const blast = ids.includes('blast.effect') ? { ...blastLayerVisibility } : undefined
   return () => {
     if (viewer.isDestroyed()) throw Error('原场景视窗已释放')
     camera.cancelFlight()
     camera.lookAtTransform(C.Matrix4.IDENTITY)
     camera.setView({ destination, orientation })
+    camera.lookAtTransform(transform)
     restoreTaskCameraSelection(view)
     restoreViewport()
+    viewer.scene.requestRender()
+  }
+}
+
+export function captureReviewAssemblyView(viewer: C.Viewer, ids: readonly string[]) {
+  const restoreCamera = captureReviewCamera(viewer)
+  const blast = ids.includes('blast.effect') ? { ...blastLayerVisibility } : undefined
+  return () => {
+    restoreCamera()
     if (blast) {
       setBlastLayerVisible('holes', blast.holes)
       setBlastLayerVisible('pointcloud', blast.pointcloud)
@@ -96,13 +107,72 @@ export function installConstructionReviewPresentation(
   const supportUnits = getTestSectionSupportModels(ids)
   const models = comparison ? supportUnits : []
   const supportId = comparison ? getTaskSupportLayers(ids)[0]?.resourceId : undefined
+  let focusedComponent: string | null = null
   let restoreComponent: (() => void) | undefined
+  let restoreComponentFocus: (() => void) | undefined
+  const setSupportComponentFocus = (enabled: boolean) => {
+    restoreComponentFocus?.()
+    restoreComponentFocus = undefined
+    if (!enabled) return
+    if (!restoreComponent || !models.length) throw Error('请先显露可用构件')
+    const restoreSection = showReviewTunnelSection(viewer, ids, selection.references[0]!.start)
+    const restoreComponentStyle = captureSupportFocusStyle(models)
+    const saved = models.map(model => ({ model, size: model.silhouetteSize, color: C.Color.clone(model.silhouetteColor) }))
+    const thinComponent = focusedComponent === 'system_anchor' || focusedComponent === 'lock_foot_anchor'
+    const normalTint = C.Color.fromCssColorString('#ffc66b')
+    const distantTint = C.Color.fromCssColorString('#ffe4a2')
+    const offset = new C.Cartesian3()
+    const pixel = new C.Cartesian2()
+    const updateOutline = () => {
+      const { camera, canvas } = viewer
+      if (!canvas.clientWidth || !canvas.clientHeight) return
+      let changed = false
+      for (const { model } of saved) {
+        if (model.isDestroyed()) continue
+        C.Cartesian3.subtract(model.boundingSphere.center, camera.positionWC, offset)
+        const depth = C.Cartesian3.dot(offset, camera.directionWC)
+        if (!(depth > 0)) continue
+        const scale = camera.frustum.getPixelDimensions(canvas.clientWidth, canvas.clientHeight, depth, 1, pixel).y
+        // Quantize the screen-space outline so small camera movements do not continually change its width.
+        const size = C.Math.clamp(Math.round(144 * scale) / 2, 1, 2)
+        if (model.silhouetteSize === size) continue
+        model.silhouetteSize = size
+        model.color = size === 2 ? distantTint : normalTint
+        changed = true
+      }
+      if (changed) viewer.scene.requestRender()
+    }
+    const stopOutline = thinComponent ? viewer.scene.postRender.addEventListener(updateOutline) : undefined
+    restoreComponentFocus = () => {
+      stopOutline?.()
+      restoreSection()
+      restoreComponentStyle()
+      for (const { model, size, color } of saved) {
+        if (model.isDestroyed()) continue
+        model.silhouetteSize = size
+        model.silhouetteColor = color
+      }
+      viewer.scene.requestRender()
+    }
+    for (const { model } of saved) {
+      model.silhouetteSize = 1
+      model.silhouetteColor = C.Color.fromCssColorString('#ffda8a')
+      model.color = normalTint
+      model.colorBlendMode = C.ColorBlendMode.MIX
+      model.colorBlendAmount = .85
+    }
+    if (thinComponent) updateOutline()
+    viewer.scene.requestRender()
+  }
   const showSupportComponent = (component: string | null) => {
+    setSupportComponentFocus(false)
     restoreComponent?.()
     restoreComponent = undefined
+    focusedComponent = null
     if (!component) return
     if (!supportId) throw Error('当前初支构件未就绪')
     restoreComponent = revealTaskSupportComponent(supportId, component, true)
+    focusedComponent = component
   }
   const restoreAnchors = selection.supportDisplay === 'outline' ? temporarilyHideSupportAnchors(ids) : undefined
   const restoreStyle = captureSupportFocusStyle(models)
@@ -276,15 +346,26 @@ export function installConstructionReviewPresentation(
     viewer.scene.requestRender()
   }
   const ensureReferenceInView = (role: ReviewReferenceRole, current: ConstructionReviewSelection) => {
-    if (viewer.isDestroyed()) return false
+    if (viewer.isDestroyed()) return 'obscured'
     const marker = referenceLabels.get(role)
     const viewport = readTaskViewport(viewer)
-    if (!marker?.show || !viewport?.safe) return false
-    if (!labelLayout.fitsViewport(marker, viewport)) {
+    if (!viewport?.safe) return 'no-space'
+    if (!marker?.show) return 'obscured'
+    labelLayout.refresh()
+    if (labelLayout.fitsViewport(marker, viewport)) return 'visible'
+    const restoreCamera = captureReviewCamera(viewer)
+    let visible = false
+    try {
       focusConstructionReview(viewer, current)
-      labelLayout.schedule()
+      labelLayout.refresh()
+      visible = labelLayout.fitsViewport(marker, viewport)
+      return visible ? 'visible' : 'obscured'
+    } finally {
+      if (!visible) {
+        restoreCamera()
+        labelLayout.refresh()
+      }
     }
-    return true
   }
   let cancelPick: (() => void) | undefined
   let referenceLinksActive = selection.sceneAnnotations !== false && selection.referenceLinks !== false
@@ -342,6 +423,6 @@ export function installConstructionReviewPresentation(
     entities.forEach(entity => viewer.entities.remove(entity))
     viewer.scene.requestRender()
   }
-  return { selectableRoles: new Set(referenceLabels.keys()), setAnnotations, setReferenceFocus, showSupportComponent,
+  return { selectableRoles: new Set(referenceLabels.keys()), setAnnotations, setReferenceFocus, showSupportComponent, setSupportComponentFocus,
     setReferenceLinksActive, ensureReferenceInView, setLabelAvoidance: labelLayout.setEnabled, dispose }
 }

@@ -4,6 +4,18 @@ import type {AgentTaskWorkflowStatus} from '@/platform/tasks/TaskWorkflowBridge'
 const status=():AgentTaskWorkflowStatus=>({available:true,prepared:true,taskId:'one',status:'completed',completed:2,total:2,steps:[],contextKeys:[],scenePlans:[],lastCompletedStage:{stepId:'final',assembledResourceIds:['rock.three-bench','support.test-section'],chainageRange:{start:2244,end:2244}}})
 const snapshot=(s:AgentTaskWorkflowStatus):SceneInspection=>({taskId:s.taskId!,completedSceneAvailable:true,resourceIds:[...s.lastCompletedStage!.assembledResourceIds],chainageRange:{start:2244,end:2244},issues:[],resources:[]} as unknown as SceneInspection)
 const input=(objective:VisualGoalInput['objective']='component-detail'):VisualGoalInput=>({objective,focusResourceIds:['support.test-section'],questions:['支护构件在哪里？'],userRequest:'当前任务视觉分析，查看支护细部'})
+it('validates a lens goal and forwards it only during controlled execution',()=>{
+ const s=status(),e={...snapshot(s),resources:[{id:'support.test-section',observation:{hiddenModelCount:0},
+  componentDisplay:[{component:'steel_arch',totalNodes:1}]}]} as SceneInspection
+ expect(()=>buildTaskVisualGoal(s,e,{...input(),supportLens:true})).toThrow('明确')
+ let lens:boolean|undefined
+ const c=createTaskVisualReviewController({status:()=>s,inspect:()=>e,captureView:()=>()=>{},
+  applyView:(_ids,_chainage,_view,_emphasis,_scope,_component,enabled)=>{lens=enabled}})
+ c.plan({...input(),supportLens:true,focusComponent:'steel_arch'})
+ expect(lens).toBeUndefined()
+ c.apply('one')
+ expect(lens).toBe(true)
+})
 it('accepts only a measured component of the one current test-support focus',()=>{
  const s=status(),e={...snapshot(s),resources:[{id:'support.test-section',runtimeState:'loaded',observation:{framing:{available:false},modelCoverage:'declared-targets-only'},componentDisplay:[{component:'steel_arch',totalNodes:2,visibleNodes:0}]}]} as SceneInspection
  const goal={...input(),focusComponent:'steel_arch'}

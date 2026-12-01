@@ -1,0 +1,92 @@
+{
+  "requests": 1,
+  "replies": [
+    "🤖已定位 YK2+244，主场景装配完成：三台阶 · 论文测试工段、已有ZZ-IVb支护 · 后方支护示意段 · 15米。整体构建后的增强已完成。选用三台阶 · 论文测试工段：提供三台阶开挖轮廓作为交底空间参照选用已有ZZ-IVb支护 · 后方支护示意段：提供后方15米ZZ-IVb支护示意段，用于观察钢架局部构造及沿程位置论文测试工段：三台阶使用tunnel002源断面，台阶高度与错距为示意参数，不代表现场工法设计。后方支护直接装配支护版块原始1米GLB，保留源构件与材质；单元布置间隔不代表构件间距。👍👎"
+  ],
+  "errors": [],
+  "passed": false,
+  "state": {
+    "status": {
+      "taskDescription": "在YK2+244做班前初支交底，装配三台阶与后方15米ZZ-IVb。班组需要看清中间一小段钢架的局部构造，同时知道它在整段钢架中的位置，并保留三台阶参照。请直接装配并调整到合适的观察效果，说明实际看到了什么。",
+      "available": true,
+      "prepared": true,
+      "taskId": "scene-1796118629203-mexyr",
+      "status": "completed",
+      "completed": 3,
+      "total": 3,
+      "steps": [
+        {
+          "stepId": "scene-1",
+          "name": "展示 rock · rock.three-bench",
+          "module": "rock",
+          "status": "completed"
+        },
+        {
+          "stepId": "scene-2",
+          "name": "同屏装配 rock.three-bench + support.test-section-zz-ivb",
+          "module": "support",
+          "status": "completed"
+        },
+        {
+          "stepId": "scene-3",
+          "name": "构建完成后统一增强",
+          "module": "support",
+          "status": "completed"
+        }
+      ],
+      "contextKeys": [
+        "scene.stage.1",
+        "scene.stage.2",
+        "scene.stage.3"
+      ],
+      "scenePlans": [
+        {
+          "stepId": "scene-1",
+          "resources": [
+            "rock.three-bench"
+          ],
+          "estimatedMemoryMb": 1112,
+          "enhancementMode": "auto",
+          "assemblyMode": "replace"
+        },
+        {
+          "stepId": "scene-2",
+          "resources": [
+            "rock.three-bench",
+            "support.test-section-zz-ivb"
+          ],
+          "estimatedMemoryMb": 200,
+          "enhancementMode": "auto",
+          "assemblyMode": "retain"
+        },
+        {
+          "stepId": "scene-3",
+          "resources": [
+            "rock.three-bench",
+            "support.test-section-zz-ivb"
+          ],
+          "estimatedMemoryMb": 200
+        }
+      ],
+      "lastCompletedStage": {
+        "stepId": "scene-3",
+        "assembledResourceIds": [
+          "rock.three-bench",
+          "support.test-section-zz-ivb"
+        ],
+        "chainageRange": {
+          "start": 2244,
+          "end": 2244
+        },
+        "supportLengthM": 15,
+        "note": "三台阶源断面来自tunnel002，源锚点YK2+244，可沿目标中线示意装配。台阶高度、错距和岩面纹理均为示意；后方支护仍以同一装配基准放置。；同屏装配 rock.three-bench、support.test-section-zz-ivb；示例设计不代表质量或风险结论",
+        "phase": "constructed-then-enhanced"
+      },
+      "notice": {
+        "type": "success",
+        "title": "步骤执行完成",
+        "message": "耗时 77 ms，上下文输出已登记。"
+      }
+    }
+  }
+}

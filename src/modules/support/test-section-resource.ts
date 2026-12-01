@@ -4,7 +4,8 @@ import { threeBenchTaskFrame, validateThreeBenchChainage, THREE_BENCH_SOURCE_CHA
 import profile from '@/modules/face-sketch/tunnel-normal-sections.json'
 import origin from '@/modules/rock/three-bench.metadata.json'
 import { modelerSupportCatalog } from './modeler-resources'
-import { supportOffsets } from './test-section-layout'
+import { supportOffsets, SUPPORT_STATIONED_LENGTH_M } from './test-section-layout'
+import {loadStationedSupport,supportComponentNodes,SUPPORT_REFERENCE_METADATA,SUPPORT_STATIONED_LAYOUT} from './stationed-support-section'
 import { viewerService } from '@/platform/viewer/ViewerService'
 import { ref } from 'vue'
 import {supportComponentLabel} from './component-labels'
@@ -25,7 +26,7 @@ export const getTestSectionSupportSummaries = (ids?:readonly string[]) => [...ac
 export const getTestSectionSupportModels = (ids?: readonly string[]) => [...activeModels].filter(([id]) => !ids || ids.includes(id)).flatMap(([, models]) => models)
 export function getTestSupportComponentSphere(id:string,component:string):C.BoundingSphere|undefined {
  const summary=activeSummaries.get(id),models=activeModels.get(id),groups=summary?.groups?.filter((g:any)=>g.component===component)
- if(summary?.layout!=='1064m-component-example'||!models?.length||models.some(m=>!m.ready)||!groups?.length||groups.some((g:any)=>!validGeneratedBounds(g.generatedBounds)))return undefined
+ if(!models?.length||models.some(m=>!m.ready)||!groups?.length||groups.some((g:any)=>!validGeneratedBounds(g.generatedBounds)))return undefined
  const points:C.Cartesian3[]=[]
  for(const model of models)for(const group of groups)points.push(...generatedBoundsWorldPoints(group.generatedBounds,model.modelMatrix))
  return C.BoundingSphere.fromPoints(points)
@@ -52,6 +53,8 @@ export function getCurrentSupportReport(ids:readonly string[]){
   return {resourceId:summary.id,type:summary.supportType,lengthM:summary.lengthM,layout:summary.layout,note:summary.note,
    reviewEvidence:supportReviewEvidence(supportLongitudinalRows([summary])),
    shellJointDiagnostics:summary.shellJoints??null,
+   sourceStatus:summary.sourceStatus??null,
+   missingComponents:summary.missingComponents??[],
    sourceSectionComparison:summary.layout==='1064m-component-example'?supportSectionComparison(summary.groups):null,
    longitudinalLayout:{scope:'assembly-base-stations-not-surveyed',rows:supportLongitudinalRows([summary]),findings:supportLongitudinalRows([summary]).map(supportLayoutFinding),note:'offsetsM为相对测试源断面的装配基准，不等同构件中心或实测里程；单元基准不能推断配筋间距。'},
    sources:[...(testSectionSupportResources.find(resource=>resource.id===summary.id)?.getActiveAssetPaths?.()??[])],
@@ -141,46 +144,60 @@ export const testSectionSupportResources: SceneResource[] = testSupportCatalog.m
   processes: ['support-design'], states: ['demonstration'], lifetime: 'task', estimatedMemoryMb: 200,
   async load(context) {
     const chainage = context.task?.chainageRange.start ?? NaN
-    offsets = supportOffsets(context.task?.supportLengthM ?? 10)
+    offsets = supportOffsets(context.task?.supportLengthM ?? SUPPORT_STATIONED_LENGTH_M)
     validateThreeBenchChainage(chainage, Math.abs(offsets[0]!) + 0.5, 0)
     const frame = threeBenchTaskFrame(chainage)
     viewer = context.viewer
     try {
-      for (const offset of offsets) {
-        if (context.signal?.aborted) throw new DOMException('支护加载取消', 'AbortError')
-        const loaded = await C.Model.fromGltfAsync({ url: asset.path,
-          modelMatrix: C.Matrix4.multiply(frame, existingSupportPlacement(offset, asset.designElevationY), new C.Matrix4()), upAxis: C.Axis.Z, forwardAxis: C.Axis.X })
-        if (context.signal?.aborted) { loaded.destroy(); throw new DOMException('支护加载取消', 'AbortError') }
-        context.viewer.scene.primitives.add(loaded); models.push(loaded); activeModels.set(asset.id, models); context.viewer.scene.requestRender()
+      const stationed = offsets.length===SUPPORT_STATIONED_LENGTH_M
+        ? await loadStationedSupport(asset.path,asset.type,offset=>existingSupportPlacement(offset,asset.designElevationY),context.signal)
+        : undefined
+      const sectionUrl = stationed && URL.createObjectURL(new Blob([stationed.bytes], {type:'model/gltf-binary'}))
+      try {
+        const matrices = stationed ? [frame] : offsets.map(offset =>
+          C.Matrix4.multiply(frame, existingSupportPlacement(offset, asset.designElevationY), new C.Matrix4()))
+        for (const modelMatrix of matrices) {
+          context.signal?.throwIfAborted()
+          const loaded = await C.Model.fromGltfAsync({ url: sectionUrl ?? asset.path,
+            modelMatrix, upAxis: C.Axis.Z, forwardAxis: C.Axis.X })
+          if (context.signal?.aborted || context.viewer.isDestroyed()) {
+            loaded.destroy()
+            throw new DOMException('支护加载取消', 'AbortError')
+          }
+          context.viewer.scene.primitives.add(loaded)
+          models.push(loaded)
+          activeModels.set(asset.id, models)
+          context.viewer.scene.requestRender()
+        }
+        paths=stationed ? [asset.path,SUPPORT_REFERENCE_METADATA] : [asset.path]
+        const started = performance.now()
+        while (!models.every(model => model.ready)) {
+          context.signal?.throwIfAborted()
+          if (performance.now()-started>30000) throw new Error('已有支护模型首帧就绪超时')
+          context.viewer.scene.requestRender()
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        }
+      } finally {
+        if (sectionUrl) URL.revokeObjectURL(sectionUrl)
       }
-      paths=[asset.path]
-      const started = performance.now()
-      while (!models.every(model => model.ready)) {
-        if (context.signal?.aborted) throw new DOMException('支护加载取消', 'AbortError')
-        if (performance.now()-started>30000) throw new Error('已有支护模型首帧就绪超时')
-        context.viewer.scene.requestRender()
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      }
-      // Existing node names only. Preserve the delivered geometry, materials and visibility.
-      const declaredGroups = [
-        ['primary_concrete', 'primarySupportConcreteGroup'],
-        ['primary_mesh', 'primarySupportMeshGroup'],
-        ['steel_arch', 'steelArchArrayGroup'],
-        ['system_anchor', 'systemAnchorGroup'],
-        ['lock_foot_anchor', 'lockFootAnchorGroup'],
-        ['secondary_lining', 'secondaryLiningGroup'],
-        ...Array.from({length: 7}, (_, index) => ['secondary_rebar_N'+(index+1), 'N'+(index+1)+'Group']),
-      ]
-      const groups = declaredGroups.flatMap(([component, name]) => {
-        const node = models[0]?.getNode(name!)
-        return node && models.every(model => !!model.getNode(name!))
-          ? [{component, name, visible: node.show}] : []
+      const groups = (stationed?.groups ?? supportComponentNodes.map(([component,name])=>({component,name}))).flatMap(group => {
+        const node = models[0]?.getNode(group.name)
+        return node && models.every(model => !!model.getNode(group.name))
+          ? [{...group,visible:node.show}] : []
       })
+      if(stationed && groups.length!==stationed.groups.length)throw Error('15 米支护区段构件组未完整加载')
       summary = {
-        supportType: asset.type, lengthM: offsets.length, layout: 'original-unit-assembly',
+        supportType: asset.type, lengthM: offsets.length, layout: stationed ? SUPPORT_STATIONED_LAYOUT : 'original-unit-assembly',
         unitOffsetsM: [...offsets], groups, sourceReferenceChainage: THREE_BENCH_SOURCE_CHAINAGE, taskReferenceChainage: chainage,
-        ...(asset.type==='Z-PM' ? {sourceStatus:'PARTIAL'} : {}),
-        note: '直接装配支护版块原始1米GLB单元；单元间隔来自本次放置，构件间距与工程接缝待核查。',
+        ...(stationed ? {sourceSegment:stationed.sourceSegment,referenceStatus:stationed.referenceStatus,
+          missingComponents:stationed.missingComponents,sectionStartOffsetM:stationed.sectionStartOffsetM,
+          sectionEndOffsetM:stationed.sectionEndOffsetM} : {}),
+        ...(asset.type==='Z-PM' || stationed?.referenceStatus==='PARTIAL' ? {sourceStatus:'PARTIAL'} : {}),
+        note: stationed
+          ? asset.type==='Z-PM'
+            ? 'Z-PM 仅演示现有二衬和 N1–N7 钢筋。1064 米参考区段缺少完整模型，配筋保留原单元布置。'
+            : '按1064米同型号记录布置已有构件；未确认间距的构件保留原单元布置，壳体接缝与工点适用性待核查。'
+          : '直接装配支护版块原始1米GLB单元；单元间隔来自本次放置，构件间距与工程接缝待核查。',
       }
       activeSummaries.set(asset.id,summary)
     } catch (error) { await resource.unload(); throw error }
@@ -202,9 +219,11 @@ export const testSectionSupportResource = testSectionSupportResources.find(resou
 export function testSupportStationWorld(id:string,offsetM:number):C.Cartesian3 {
   const summary=activeSummaries.get(id),models=activeModels.get(id)
   if(!summary||!models?.length||models.some(m=>!m.ready))throw Error('当前支护站位模型尚未就绪或已释放')
-  if(summary.layout==='1064m-component-example'){
+  if(summary.layout==='1064m-component-example'||summary.layout===SUPPORT_STATIONED_LAYOUT){
     if(!summary.groups.some((g:any)=>g.stationOffsetsM?.some((s:number)=>Math.abs(s-offsetM)<1e-8)))throw Error('站位不在当前装配记录中')
-    const matrix=C.Matrix4.multiply(models[0].modelMatrix,existingSupportPlacement(offsetM,0),new C.Matrix4())
+    const elevation=summary.layout===SUPPORT_STATIONED_LAYOUT
+      ? testSupportCatalog.find(asset=>asset.id===id)!.designElevationY : 0
+    const matrix=C.Matrix4.multiply(models[0].modelMatrix,existingSupportPlacement(offsetM,elevation),new C.Matrix4())
     return C.Matrix4.multiplyByPoint(matrix,new C.Cartesian3(0,3,0),new C.Cartesian3())
   }
   const index=summary.unitOffsetsM?.findIndex((s:number)=>Math.abs(s-offsetM)<1e-8)??-1

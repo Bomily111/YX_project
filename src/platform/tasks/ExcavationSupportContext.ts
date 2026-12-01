@@ -38,8 +38,8 @@ export function installExcavationSupportContext(viewer: C.Viewer, ids: readonly 
     } }))
   }
   try {
-    const start = support.unitOffsetsM[0] - .5
-    const end = support.unitOffsetsM.at(-1) + .5
+    const start = support.sectionStartOffsetM ?? support.unitOffsetsM[0] - .5
+    const end = support.sectionEndOffsetM ?? support.unitOffsetsM.at(-1) + .5
     const supportMid = (start + end) / 2
 
     const rulerLateral = -6.5
@@ -48,7 +48,8 @@ export function installExcavationSupportContext(viewer: C.Viewer, ids: readonly 
     line([position(1, -3.6, rulerLateral), position(18, -3.6, rulerLateral)], teal, 7, true)
     line([position(supportMid, 9), position(supportMid, 6.7)], amber, 1.5)
     line([position(15, 8.8), position(15, 5.7)], teal, 1.5)
-    label(position(supportMid, 9), `后方初支  ${support.supportType} · ${support.lengthM} m`, amber)
+    const supportLabel = support.supportType==='Z-PM' ? '后方二衬及钢筋' : '后方初支'
+    label(position(supportMid, 9), `${supportLabel}  ${support.supportType} · ${support.lengthM} m`, amber)
     label(position(15, 8.8), '前方  三台阶开挖', teal)
     const jet = ids.includes(JET_FAN_ID) ? getJetFanPlacement() : undefined
     if (jet) {

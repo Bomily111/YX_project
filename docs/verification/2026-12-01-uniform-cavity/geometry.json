@@ -1,0 +1,35 @@
+{
+  "meshes": 1,
+  "vertices": 81131,
+  "triangles": 63232,
+  "signedVolumeM3": 2200.4655740264825,
+  "maxProfileOverflowM": 0.0010624729802222177,
+  "fronts": [
+    {
+      "front": 0,
+      "minHeight": -4.688000000000001,
+      "maxHeight": 0,
+      "outlineVertices": 183,
+      "reliefSamples": 9248,
+      "maxRecessM": 0.18421508712448353
+    },
+    {
+      "front": 6,
+      "minHeight": 0,
+      "maxHeight": 2.8,
+      "outlineVertices": 184,
+      "reliefSamples": 9236,
+      "maxRecessM": 0.19554032962862156
+    },
+    {
+      "front": 12,
+      "minHeight": 2.8,
+      "maxHeight": 6.708,
+      "outlineVertices": 184,
+      "reliefSamples": 9288,
+      "maxRecessM": 0.2021960511804209
+    }
+  ],
+  "passed": true,
+  "nonManifoldEdges": 0
+}

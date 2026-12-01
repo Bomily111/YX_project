@@ -144,4 +144,26 @@ router.get('/:id/centerline/snap', async (req, res) => {
   }
 })
 
+// Read the explicitly labeled exercise for the selected tunnel and canonical YK station.
+router.get('/:id/handoff-cycles/demo', async (req, res) => {
+  const station = req.query.chainage
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(req.params.id) ||
+      typeof station !== 'string' || !/^\d{1,7}$/.test(station)) {
+    return res.status(400).json({ error: '需要隧洞 ID 和 YK 米数' })
+  }
+  try {
+    const { rows } = await query(
+      `SELECT cycle_code AS "cycleCode", chainage_m AS "chainageM", source_kind AS "sourceKind",
+              source_label AS "sourceLabel", events
+       FROM handoff_cycles
+       WHERE tunnel_id = $1 AND chainage_m = $2 AND source_kind = 'demo'
+       ORDER BY cycle_code LIMIT 1`,
+      [req.params.id, Number(station)],
+    )
+    return res.json(rows[0] ?? null)
+  } catch {
+    return res.status(503).json({ error: '暂时无法读取出渣交接示例' })
+  }
+})
+
 export default router

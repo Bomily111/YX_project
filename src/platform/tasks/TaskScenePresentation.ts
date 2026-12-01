@@ -11,15 +11,16 @@ import { applyTaskVolumeCut,getTaskVolumeDomain } from './TaskVolumeCut'
 import {installTaskVolumeDomain} from './TaskVolumeDomain'
 import {applyTaskChartLayout} from './TaskChartLayout'
 import { isThreeBenchResourceId, getActiveThreeBenchModel } from '@/modules/rock/three-bench-resource'
-import { isTestSupportId, getTestSectionSupportModels } from '@/modules/support/test-section-resource'
+import { isTestSupportId, getTestSectionSupportModels, getTestSectionSupportSummaries } from '@/modules/support/test-section-resource'
 import {getFlowBoundingSphere} from '@/views/ventilation-module/cesiumVentilation'
 import {installTaskFlowReview,flowReviewInitialMode} from './TaskFlowReview'
 import {fitTaskCameraToViewport,clearTaskViewportTarget} from './TaskViewport'
 import { installExcavationSupportContext } from './ExcavationSupportContext'
+import { installExcavationRockCutaway } from './ExcavationRockCutaway'
 import { clearTaskTunnelSection, showTaskTunnelSection } from './TaskTunnelSection'
 import { tunnelSectionIntent } from './TunnelSectionIntent'
 import { alignJetFanToRenderedCrown, getActiveJetFan, JET_FAN_ID } from '@/modules/ventilation/axial-fan-resource'
-import { focusAxialFanCamera, isFanViewResource } from './TaskCameraView'
+import { excavationHandoverOffset, focusAxialFanCamera, isFanViewResource } from './TaskCameraView'
 import { isNativeRockModel, nativeRockModels, isWorkfaceResource, WORKFACE_BACKING_ID } from '@/modules/rock/native-model-resources'
 
 /** Final presentation transaction. All resources must already be assembled. */
@@ -122,11 +123,18 @@ export function presentTaskScene(viewer: C.Viewer, ids: readonly string[], chain
     if (excavation?.ready || testSupports.some(model => model.ready)) {
       const combined = C.BoundingSphere.fromBoundingSpheres(spheres)
       const handover = excavation?.ready && testSupports.length > 0
-      viewer.camera.viewBoundingSphere(combined, new C.HeadingPitchRange(station.heading + (handover ? 1.03 : -.65), handover ? -.30 : -.45, Math.max(48, combined.radius * 3)))
+      const offset = handover && !geophysical ? excavationHandoverOffset(station.heading,combined.radius)
+        : new C.HeadingPitchRange(station.heading + (handover ? 1.03 : -.65), handover ? -.30 : -.45, Math.max(48, combined.radius * 3))
+      viewer.camera.viewBoundingSphere(combined,offset)
       viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
       if(viewer.container.closest('.dashboard-container')) viewer.camera.moveRight(combined.radius * .35)
       fitTaskCameraToViewport(viewer,combined)
       if (handover) undo.push(installExcavationSupportContext(viewer, ids, chainage, excavation))
+      if (excavation?.ready && !geophysical) {
+        const support = getTestSectionSupportSummaries(ids)[0]
+        const startOffset = support?.sectionStartOffsetM ?? support?.unitOffsetsM[0] ?? -10
+        undo.push(installExcavationRockCutaway(viewer,excavation,startOffset-3,chainage))
+      }
       if (profile.tunnelSideSection) showTaskTunnelSection(viewer, ids, chainage)
       viewer.scene.requestRender()
       return restore

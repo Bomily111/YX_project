@@ -8,7 +8,7 @@ import metadata from './three-bench.metadata.json'
 export const THREE_BENCH_ID = 'rock.three-bench'
 export const THREE_BENCH_PATH = '/data/tunnel/三台阶.glb'
 export const THREE_BENCH_SOURCE_CHAINAGE = 2244
-export const threeBenchDescription = '三台阶源断面来自tunnel002，源锚点YK2+244，可沿目标中线示意装配。台阶高度与错距为示意参数；后方支护仍以同一装配基准放置，不随台阶前缘移动。'
+export const threeBenchDescription = '三台阶源断面来自tunnel002，源锚点YK2+244，可沿目标中线示意装配。台阶高度、错距和岩面纹理均为示意；后方支护仍以同一装配基准放置。'
 export function validateThreeBenchChainage(chainage: number, backM = 0, aheadM = metadata.end) {
   if (![chainage - backM, chainage, chainage + aheadM].every(value => chainageService.contains(value))) {
     throw new Error('工段示意范围超出 YK 中线，请调整目标里程或装配长度')

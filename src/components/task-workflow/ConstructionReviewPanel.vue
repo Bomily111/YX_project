@@ -41,6 +41,25 @@
           <dt>{{ event.label }}</dt><dd>待补{{ event.required }}</dd>
         </div>
       </dl>
+      <details v-if="step.key === 'handoff'" class="handoff-demo" data-testid="handoff-demo">
+        <summary>同循环演练示例</summary>
+        <template v-if="demoCycle">
+          <p>{{ demoCycle.sourceLabel }} · {{ demoCycle.cycleCode }}</p>
+          <p>时间以示例起爆为零点。现场读数和签认待补。</p>
+          <dl>
+            <div v-for="event in demoEvents" :key="event.kind" :data-selected="event.selected">
+              <dt>
+                <button v-if="event.role" type="button" :disabled="!referenceLinksActive"
+                  :aria-label="`定位${event.label}对应模型`" :aria-pressed="event.selected"
+                  @click="selectReferenceInPanel(event.role, true)">{{ event.label }}</button>
+                <template v-else>{{ event.label }}</template>
+              </dt>
+              <dd>+{{ event.minute }} min · {{ chainageService.format(event.station) }}<br>{{ event.referenceId }}</dd>
+            </div>
+          </dl>
+        </template>
+        <p v-else>{{ demoMessage }}</p>
+      </details>
       <p v-if="selection.simulation && step.key !== 'blast'" data-testid="construction-simulation">CO 模拟相对时间 · {{ selection.simulation.range.join('–') }} {{ selection.simulation.unit.replace(/^时间\s*\/\s*/, '') }}</p>
     </div>
     <ol aria-label="复核流程">
@@ -69,6 +88,9 @@
       <button type="button" :aria-pressed="!!selection.supportDetailView" @click="toggleReviewSupportDetailView(selection)">
         {{ selection.supportDetailView ? '返回整体' : '布置侧视' }}
       </button>
+      <button v-if="selection.supportDetailView" type="button" :aria-pressed="componentFocus" @click="toggleComponentFocus">
+        {{ componentFocus ? '恢复外壳' : '局部剖切与描边' }}
+      </button>
       <button v-if="componentUnavailable" type="button" @click="selectReviewSupportComponent(selection)">清除对照</button>
     </p>
     <p class="boundary"><a :href="review.sourceUrl" target="_blank" rel="noopener noreferrer">工序参考 · {{ review.source }}</a><br>{{ review.limit }}</p>
@@ -80,6 +102,9 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { blastHandoffEvents, constructionReviews, reviewStationGap, reviewSupportComponents, selectReviewSupportComponent, toggleReviewSupportDetailView, type ConstructionReviewSelection, type ReviewReferenceRole, type ReviewSupportComponent, type ReviewSupportVersion } from '@/platform/tasks/ConstructionReview'
 import { formatReviewReference, installConstructionReviewPresentation } from '@/platform/tasks/ConstructionReviewScene'
 import { viewerService } from '@/platform/viewer/ViewerService'
+import { chainageService } from '@/platform/coordinates/ChainageService'
+import { fetchHandoffDemoCycle, type HandoffDemoCycle } from '@/services/api/client'
+import { useTunnelStore } from '@/stores/tunnelStore'
 
 const props = defineProps<{ selection: ConstructionReviewSelection }>()
 const review = computed(() => constructionReviews[props.selection.kind])
@@ -93,8 +118,37 @@ function componentEvidence(version: ReviewSupportVersion, component: string) {
 let presentation: ReturnType<typeof installConstructionReviewPresentation> | undefined
 const selectableRoles = shallowRef<ReadonlySet<ReviewReferenceRole>>(new Set())
 const selectedRole = ref<ReviewReferenceRole | null>(null)
+const tunnelStore = useTunnelStore()
+const demoCycle = shallowRef<HandoffDemoCycle | null>(null)
+const demoMessage = ref('')
+const demoStation = computed(() => step.value.key === 'handoff'
+  ? props.selection.references.find(reference => reference.role === 'blast-cloud')?.start : undefined)
+const demoEvents = computed(() => demoCycle.value?.events.flatMap(event => {
+  const definition = blastHandoffEvents.find(item => item.kind === event.kind)
+  if (!definition) return []
+  const reference = props.selection.references.find(item => item.role === definition.reference && item.start === event.station)
+  const role = reference && selectableRoles.value.has(reference.role) ? reference.role : undefined
+  return [{ ...event, label: definition.label, role, selected: !!role && role === selectedRole.value }]
+}) ?? [])
+watch([() => tunnelStore.currentTunnelId, demoStation], async ([tunnelId, station], _, onCleanup) => {
+  demoCycle.value = null
+  demoMessage.value = '当前工点暂无演练示例。'
+  if (!tunnelId || station === undefined) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  demoMessage.value = '正在读取演练示例…'
+  try {
+    const cycle = await fetchHandoffDemoCycle(tunnelId, station, controller.signal)
+    if (controller.signal.aborted) return
+    if (cycle?.sourceKind === 'demo' && cycle.chainageM === station) demoCycle.value = cycle
+    demoMessage.value = '当前工点暂无演练示例。'
+  } catch {
+    if (!controller.signal.aborted) demoMessage.value = '演练示例暂时无法读取。'
+  }
+}, { immediate: true })
 const locateIssue = ref('')
 const componentIssue = ref('')
+const componentFocus = ref(false)
 const referenceLinksActive = computed(() => props.selection.sceneAnnotations !== false && props.selection.referenceLinks !== false)
 const componentLabel = computed(() => reviewSupportComponents.find(component => component.key === props.selection.supportComponent)?.label)
 const componentUnavailable = computed(() => {
@@ -111,22 +165,44 @@ function toggleSupportComponent(key: ReviewSupportComponent) {
 }
 function applySupportComponent() {
   componentIssue.value = ''
+  componentFocus.value = false
   try {
     presentation?.showSupportComponent(componentUnavailable.value ? null : props.selection.supportComponent ?? null)
   } catch {
     componentIssue.value = '当前初支构件无法显露。'
   }
 }
+function toggleComponentFocus() {
+  const enabled = !componentFocus.value
+  try {
+    presentation?.setSupportComponentFocus(enabled)
+    componentFocus.value = enabled
+    componentIssue.value = ''
+  } catch {
+    componentFocus.value = false
+    componentIssue.value = '当前装配无法应用局部剖切。'
+  }
+}
+watch(() => props.selection.supportDetailView, detail => {
+  if (!detail && componentFocus.value) {
+    presentation?.setSupportComponentFocus(false)
+    componentFocus.value = false
+  }
+})
 function toggleReference(role: ReviewReferenceRole) {
   locateIssue.value = ''
   selectedRole.value = selectedRole.value === role ? null : role
   presentation?.setReferenceFocus(selectedRole.value)
 }
-function selectReferenceInPanel(role: ReviewReferenceRole) {
-  toggleReference(role)
+function selectReferenceInPanel(role: ReviewReferenceRole, keepSelection = false) {
+  const keepCurrent = selectedRole.value === role && (keepSelection || !!locateIssue.value)
+  if (!keepCurrent) toggleReference(role)
+  else locateIssue.value = ''
   if (selectedRole.value) {
     try {
-      if (!presentation?.ensureReferenceInView(role, props.selection)) locateIssue.value = '当前视窗空间不足，展开视窗后可重新定位。'
+      const result = presentation?.ensureReferenceInView(role, props.selection)
+      if (result === 'no-space') locateIssue.value = '当前视窗空间不足，展开视窗后可重新定位。'
+      else if (result === 'obscured') locateIssue.value = '无法完整显示标注，已保留原视角。可调整后重试。'
     }
     catch { locateIssue.value = '未能恢复当前复盘视角。' }
   }
@@ -175,6 +251,14 @@ h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.45; }
 .references button:enabled:hover, .references button:focus-visible { border-color: #8de6ec; }
 .references button[aria-pressed="true"] { color: #f2fcff; background: #105574; border-color: #9be2ff; }
 .events .related-event { background: #105574; color: #f2fcff; }
+.handoff-demo { margin: 8px 0; padding: 6px 8px; border: 1px solid #36536a; border-radius: 4px; font-size: 12px; }
+.handoff-demo summary { cursor: pointer; color: #b6e4f5; }
+.handoff-demo dl { margin: 6px 0 0; }
+.handoff-demo dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 4px; }
+.handoff-demo dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.handoff-demo [data-selected="true"] { background: #105574; color: #f2fcff; }
+.handoff-demo button { font: inherit; color: #b6e4f5; background: transparent; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.handoff-demo button:disabled { opacity: .6; cursor: default; }
 .review .locate-issue { color: #f0ca9d; margin: 4px 0; }
 .events dt { flex-shrink: 0; }
 dd { margin: 0; text-align: right; }

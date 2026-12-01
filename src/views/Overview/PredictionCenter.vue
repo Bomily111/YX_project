@@ -23,29 +23,13 @@
         </div>
       </div>
 
-      <!-- 同一围岩模型的连续演化状态轴 -->
-      <div v-if="showStageNavigation" class="pc-stage-axis" role="tablist" aria-label="围岩模型演化阶段">
-        <button
-          v-for="(stage, index) in stages"
-          :key="stage.key"
-          class="pc-stage-btn"
-          :class="{ active: activeStage === stage.key, completed: stageIndex > index }"
-          role="tab"
-          :aria-selected="activeStage === stage.key"
-          @click="switchStage(stage.key)"
-        >
-          <span class="pc-stage-node">{{ index + 1 }}</span>
-          <span class="pc-stage-label">{{ stage.label }}</span>
-        </button>
-      </div>
-
       <!-- 设计基准：作为全过程长期保留的基础背景 -->
       <div v-if="activeStage === 'baseline'" class="pc-body pc-design-body">
         <div class="pc-version-intro">
           <span class="pc-intro-mark">设</span>
           <div>
             <div class="pc-intro-title">设计基准模型</div>
-            <div class="pc-intro-desc">依据勘察与设计资料建立初始围岩状态，作为后续预测更新和揭露校正的长期背景。</div>
+            <div class="pc-intro-desc">依据勘察与设计资料建立初始围岩状态，为超前预测提供设计参照。</div>
           </div>
         </div>
 
@@ -105,28 +89,13 @@
         </div>
       </div>
 
-      <!-- 超前预测 / 揭露校正：退出全量设计着色，恢复基础隧道分段加载并展示预测成果 -->
+      <!-- 超前预测使用基础隧道分段加载。 -->
       <div v-else-if="!selectedMethod" class="pc-body">
         <div class="pc-version-intro pc-forecast-intro">
           <span class="pc-intro-mark" :class="activeStage">{{ activeStageMeta.mark }}</span>
           <div>
             <div class="pc-intro-title">{{ activeStageMeta.title }}</div>
             <div class="pc-intro-desc">{{ activeStageMeta.description }}</div>
-          </div>
-        </div>
-
-        <div class="pc-evolution-stack">
-          <div class="pc-section-title"><span class="pc-gi">▸</span> 模型叠加状态</div>
-          <div class="pc-stack-row base">
-            <span class="pc-stack-eye">●</span>
-            <span class="pc-stack-name">基础隧道层</span>
-            <span class="pc-stack-state">分段加载</span>
-          </div>
-          <div class="pc-stack-link">＋</div>
-          <div class="pc-stack-row correction">
-            <span class="pc-stack-eye">●</span>
-            <span class="pc-stack-name">{{ activeStageMeta.layerName }}</span>
-            <span class="pc-stack-state dynamic">动态叠加</span>
           </div>
         </div>
 
@@ -367,25 +336,22 @@ interface Action {
 const props = defineProps<{
   show: boolean
   activeAction?: string | null
-  stage?: 'baseline' | 'prediction' | 'correction'
+  stage?: ModelStage
   rightOffset?: number
-  showStageNavigation?: boolean
 }>()
 
 const rightOffset = computed(() => props.rightOffset ?? 0)
-const showStageNavigation = computed(() => props.showStageNavigation ?? true)
 
 const emit = defineEmits<{
   close: []
   action: [action: Action, type: 'view' | 'process']
-  stageChange: [stage: ModelStage]
   attributeChange: [attribute: ModelAttribute]
   changesToggle: [show: boolean]
   segmentSelect: [segment: DesignRockGradeSegment]
 }>()
 
 const selectedMethod = ref<MethodCard | null>(null)
-type ModelStage = 'baseline' | 'prediction' | 'correction'
+type ModelStage = 'baseline' | 'prediction'
 type ModelAttribute = 'grade' | 'integrity' | 'hardness' | 'groundwater' | 'stress'
 interface StageDefinition {
   key: ModelStage
@@ -394,7 +360,6 @@ interface StageDefinition {
   mark: string
   title: string
   description: string
-  layerName: string
   basis: { label: string; value: string }[]
 }
 
@@ -441,7 +406,7 @@ const activeTspAttributeClasses = computed(() => tspAttributeClasses[activeAttri
 const stages: StageDefinition[] = [
   {
     key: 'baseline', label: '设计基准', subtitle: '初始状态 · 勘察设计资料', mark: '设',
-    title: '设计基准模型', description: '依据勘察与设计资料建立的初始围岩状态。', layerName: '设计基准层',
+    title: '设计基准模型', description: '依据勘察与设计资料建立的初始围岩状态。',
     basis: [
       { label: '数据来源', value: '勘察及设计资料' },
       { label: '空间基准', value: '设计里程分段' },
@@ -451,7 +416,6 @@ const stages: StageDefinition[] = [
     key: 'prediction', label: '超前预测', subtitle: '局部更新 · 掌子面前方', mark: '预',
     title: '超前预测更新',
     description: '融合 TRT/TSP、TEM、地质雷达和超前钻孔等数据，对掌子面前方围岩状态进行局部更新。',
-    layerName: '超前预测修正层',
     basis: [
       { label: '实测来源', value: 'TRT/TSP、TEM、雷达、钻孔' },
       { label: '统一坐标', value: '里程—横向—高程' },
@@ -459,21 +423,9 @@ const stages: StageDefinition[] = [
       { label: '融合依据', value: '覆盖范围、质量、可信度' },
     ],
   },
-  {
-    key: 'correction', label: '揭露校正', subtitle: '持续修正 · 实际揭露结果', mark: '校',
-    title: '掌子面揭露校正',
-    description: '结合掌子面素描、岩性、破碎和出水等实际揭露结果，校正已预测区域的围岩属性。',
-    layerName: '揭露校正层',
-    basis: [
-      { label: '实测来源', value: '掌子面素描与现场记录' },
-      { label: '校正对象', value: '已揭露围岩体素' },
-      { label: '更新方式', value: '实测约束增量修正' },
-    ],
-  },
 ]
 
 const activeStageMeta = computed(() => stages.find(stage => stage.key === activeStage.value) || stages[0])
-const stageIndex = computed(() => stages.findIndex(stage => stage.key === activeStage.value))
 
 const modelAttributes: { key: ModelAttribute; label: string }[] = [
   { key: 'grade', label: '围岩等级' },
@@ -594,12 +546,7 @@ const METHODS: MethodCard[] = [
 const methodGroups = computed(() => {
   const groups: { title: string; methods: MethodCard[] }[] = []
   const seen = new Set<string>()
-  const stageMethods = activeStage.value === 'correction'
-    ? METHODS.filter(method => method.key === 'face_sketch')
-    : METHODS.filter(method => method.stage === activeStage.value)
-  if (activeStage.value === 'correction') {
-    return [{ title: '揭露资料', methods: stageMethods }]
-  }
+  const stageMethods = METHODS.filter(method => method.stage === activeStage.value)
   for (const m of stageMethods) {
     if (!seen.has(m.category)) {
       seen.add(m.category)
@@ -660,11 +607,6 @@ function applyStage(stage: ModelStage) {
   showChanges.value = false
   showDataBasis.value = false
   if (stage === 'baseline') loadDesignSegments()
-}
-
-function switchStage(stage: ModelStage) {
-  applyStage(stage)
-  emit('stageChange', stage)
 }
 
 watch(() => props.stage, (stage) => {
@@ -801,39 +743,6 @@ onMounted(() => {
     box-shadow: 0 0 9px rgba(39, 214, 245, .18);
   }
 }
-.pc-stage-axis {
-  position: relative;
-  display: grid; grid-template-columns: repeat(3, 1fr);
-  padding: 12px 10px 10px;
-  border-bottom: 1px solid rgba(0, 180, 255, 0.1);
-  background: rgba(0, 20, 44, 0.4);
-  &::before {
-    content: ''; position: absolute; left: 52px; right: 52px; top: 23px; height: 1px;
-    background: linear-gradient(90deg, rgba(0,234,255,.75), rgba(0,234,255,.22));
-  }
-}
-.pc-stage-btn {
-  position: relative; z-index: 1;
-  display: flex; flex-direction: column; align-items: center; gap: 5px;
-  border: 0; background: transparent; color: #607d99;
-  font-size: 11px; font-family: inherit; cursor: pointer;
-  .pc-stage-node {
-    display: flex; align-items: center; justify-content: center;
-    width: 22px; height: 22px; border-radius: 50%;
-    border: 1px solid rgba(0, 170, 220, .35); background: #061528;
-    color: #63839f; font-size: 10px; transition: .18s;
-  }
-  &:hover { color: #bfeaff; }
-  &.completed .pc-stage-node { color: #00d8eb; border-color: rgba(0, 216, 235, .55); }
-  &.active {
-    color: #dffaff; font-weight: 600;
-    .pc-stage-node {
-      color: #00121d; border-color: #00eaff; background: #00eaff;
-      box-shadow: 0 0 10px rgba(0, 234, 255, .65);
-    }
-  }
-}
-
 .pc-body { flex: 1; overflow-y: auto; padding: 8px 0; }
 .pc-body--tem {
   scrollbar-width: none;
@@ -858,7 +767,6 @@ onMounted(() => {
   background: rgba(0, 200, 255, 0.1);
   box-shadow: 0 0 8px rgba(0, 220, 255, 0.12);
   &.prediction { color: #b6a2ff; border-color: rgba(160, 130, 255, .5); background: rgba(130, 90, 255, .12); }
-  &.correction { color: #65f4b0; border-color: rgba(70, 235, 160, .5); background: rgba(40, 190, 130, .12); }
 }
 .pc-intro-title { color: #dcecff; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .pc-intro-desc { color: #7189a4; font-size: 11px; line-height: 1.6; }
@@ -881,19 +789,7 @@ onMounted(() => {
 .pc-source-label { color: #607d99; font-size: 11px; }
 .pc-source-value { color: #bdd7ed; font-size: 11px; }
 
-.pc-evolution-stack, .pc-dynamic-section { margin: 0 12px 12px; }
-.pc-stack-row {
-  display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 7px;
-  padding: 8px 10px; border: 1px solid rgba(0, 180, 255, .1); border-radius: 5px;
-  background: rgba(0, 45, 80, .2); font-size: 11px;
-  &.base .pc-stack-eye { color: #54829f; }
-  &.correction { border-color: rgba(0, 234, 255, .28); background: rgba(0, 160, 205, .09); }
-  &.correction .pc-stack-eye { color: #00eaff; text-shadow: 0 0 7px #00eaff; }
-}
-.pc-stack-name { color: #b9d4e8; }
-.pc-stack-state { color: #627f99; font-size: 10px; }
-.pc-stack-state.dynamic { color: #60dff0; }
-.pc-stack-link { height: 12px; color: rgba(0, 220, 255, .45); line-height: 12px; text-align: center; }
+.pc-dynamic-section { margin: 0 12px 12px; }
 
 .pc-attribute-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .pc-attribute-btn {
@@ -1115,8 +1011,7 @@ onMounted(() => {
 .pc-intro-title { font-size: 15px; }
 .pc-intro-desc { font-size: 12px; line-height: 1.7; }
 .pc-section-title,.pc-group-title { font-size: 13px; }
-.pc-source-label,.pc-source-value,.pc-stack-name,.pc-attribute-btn { font-size: 12px; }
-.pc-stack-state { font-size: 11px; }
+.pc-source-label,.pc-source-value,.pc-attribute-btn { font-size: 12px; }
 .pc-grade-controls__head { font-size: 12px; }
 .pc-grade-filter button span { font-size: 12px; }
 .pc-grade-filter button small { font-size: 10px; }

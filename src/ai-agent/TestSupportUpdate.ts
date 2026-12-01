@@ -1,7 +1,7 @@
 import { isThreeBenchResourceId } from '@/modules/rock/three-bench-resource'
 import type { AgentTaskWorkflowStatus } from '@/platform/tasks/TaskWorkflowBridge'
 import { testSupportCatalog, isTestSupportId } from '@/modules/support/test-section-resource'
-import { resolveTestSupportLength, supportOffsets } from '@/modules/support/test-section-layout'
+import { resolveTestSupportLength, supportOffsets, SUPPORT_STATIONED_LENGTH_M } from '@/modules/support/test-section-layout'
 import { chainageService } from '@/platform/coordinates/ChainageService'
 
 /** Resolve against the live completed workflow, never a previous chat answer. */
@@ -20,7 +20,7 @@ export function resolveTestSupportUpdate(message: string, status: AgentTaskWorkf
   const hasLength = /(?:\d|[零一二两三四五六七八九十百千万点半])\s*(?:米|m\b)/i.test(message)
   if (/长度/.test(message) && !hasLength) throw new Error('请明确支护长度及单位，例如长度改为15米')
   if (!types.length && !hasLength) throw new Error('请明确要修改的支护类型或长度')
-  const previousLength = stage.supportLengthM ?? 10
+  const previousLength = stage.supportLengthM ?? SUPPORT_STATIONED_LENGTH_M
   supportOffsets(previousLength)
   const length = hasLength ? resolveTestSupportLength(message) : previousLength
   const ids = stage.assembledResourceIds.map(id => isTestSupportId(id) ? asset.id : id)

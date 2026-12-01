@@ -1,44 +1,125 @@
+import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import fs from 'node:fs/promises'
-const output='docs/verification/2026-11-11-three-bench-browser'
+
+const output=process.env.VERIFICATION_OUTPUT || 'docs/verification/2026-11-30-three-bench-final'
+const app=process.env.BROWSER_APP_URL || 'http://localhost:5173'
+const viewport={width:1440,height:900}
+const report={viewport,mileage:'YK2+244',errors:[],passed:false}
 await fs.mkdir(output,{recursive:true})
-const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
-try{
- const page=await browser.newPage({viewport:{width:1400,height:1000}})
- await page.goto('http://localhost:5178',{waitUntil:'domcontentloaded'})
- await page.waitForFunction(async()=>{const {viewerService}=await import('/src/platform/viewer/ViewerService.ts');return !!viewerService.current})
- await page.waitForTimeout(1500)
- const report=await page.evaluate(async()=>{
-  const C=window.Cesium,{viewerService}=await import('/src/platform/viewer/ViewerService.ts'),viewer=await viewerService.wait()
-  const meta=await fetch('/data/tunnel/三台阶.metadata.json').then(r=>r.json())
-  const {default:profile}=await import('/src/modules/face-sketch/tunnel-normal-sections.json')
-  for(let i=0;i<viewer.scene.primitives.length;i++)viewer.scene.primitives.get(i).show=false
-  viewer.entities.removeAll();viewer.scene.globe.show=false;viewer.scene.skyAtmosphere.show=false;viewer.scene.backgroundColor=C.Color.fromCssColorString('#10202d')
-  const enu=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(94.9046167002,29.5335168988,2951.021))
-  const sourceFrame=C.Matrix4.multiply(enu,C.Matrix4.fromRotationTranslation(C.Matrix3.fromRotationX(Math.PI/2)),new C.Matrix4())
-  const origin=new C.Cartesian3(...meta.sourceGltfOrigin)
-  const mapping=C.Matrix4.fromRotationTranslation(C.Matrix3.fromRotationY(-Math.PI/2),origin)
-  const frame=C.Matrix4.multiply(sourceFrame,mapping,new C.Matrix4())
-  const model=await C.Model.fromGltfAsync({url:'/data/tunnel/三台阶.glb',modelMatrix:frame,upAxis:C.Axis.Z,forwardAxis:C.Axis.X})
-  viewer.scene.primitives.add(model)
-  const lines=viewer.scene.primitives.add(new C.PolylineCollection())
-  viewer.scene.preRender.addEventListener(()=>{for(let i=0;i<viewer.scene.primitives.length;i++){const primitive=viewer.scene.primitives.get(i);primitive.show=primitive===model||primitive===lines}viewer.scene.skyBox.show=false})
-  await new Promise((resolve,reject)=>{const started=Date.now();const timer=setInterval(()=>{viewer.scene.requestRender();if(model.ready){clearInterval(timer);resolve()}else if(Date.now()-started>45000){clearInterval(timer);reject(Error('Model not ready'))}},100)})
-  for(const s of profile.sections.filter((_,i)=>[0,6,12,22].includes(i))){
-   const positions=s.outline.map(([x,h])=>{
-    const point=s.frame.center.map((value,i)=>value+s.frame.lateral[i]*x+s.frame.up[i]*h)
-    return C.Matrix4.multiplyByPoint(sourceFrame,new C.Cartesian3(...point),new C.Cartesian3())
-   })
-   positions.push(positions[0]);lines.add({positions,width:1.5,material:C.Material.fromType('Color',{color:C.Color.CYAN.withAlpha(.65)})})
+const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXE ||
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',args:['--enable-webgl','--use-gl=angle','--use-angle=d3d11']})
+try {
+  const page=await browser.newPage({viewport})
+  page.on('pageerror',error=>report.errors.push(error.message))
+  await page.goto(app,{waitUntil:'domcontentloaded'})
+  await page.locator('.agent-fab').click({timeout:90000})
+  const screenshot=async name=>{
+    await page.locator('.tunnel-loading-overlay').waitFor({state:'hidden'})
+    await page.screenshot({path:output+'/'+name+'.png'})
   }
-  viewer.camera.viewBoundingSphere(model.boundingSphere,new C.HeadingPitchRange(.85,-.48,model.boundingSphere.radius*3.3))
-  viewer.scene.requestRender()
-  const style=document.createElement('style');style.textContent='.dashboard-container > :not(.globe-layer):not(.tech-header){visibility:hidden!important}';document.head.append(style)
-  const banner=document.createElement('div');banner.textContent='三台阶 GLB 独立预览 · 青色线：源隧道断面 · 示意参数，尚未接入任务调度';banner.style.cssText='position:fixed;left:24px;top:85px;padding:16px;background:#10202de8;color:#c8efff;z-index:99999;font:18px sans-serif';document.body.append(banner)
-  return {ready:model.ready,boundingRadius:model.boundingSphere.radius,profileSections:profile.sections.length,source:meta.profileSource,mode:'isolated asset preview with source-section overlays; not agent dispatch'}
- })
- await page.waitForTimeout(2500)
- await page.screenshot({path:output+'/three-bench.png'})
- await fs.writeFile(output+'/report.json',JSON.stringify({...report,passed:true},null,2)+'\n')
- console.log(report)
-}finally{await browser.close()}
+  const run=(name,input)=>page.evaluate(async({name,input})=>{
+    const {executeTool}=await import('/src/ai-agent/ToolRegistry.ts')
+    const raw=await executeTool(name,input)
+    if(!raw.startsWith('{'))throw Error(raw)
+    return JSON.parse(raw)
+  },{name,input})
+  const capture=()=>page.evaluate(async()=>{
+    const {resourceRegistry}=await import('/src/platform/resources/ResourceRegistry.ts')
+    const {viewerService}=await import('/src/platform/viewer/ViewerService.ts')
+    const bench=resourceRegistry.get('rock.three-bench')
+    const supports=resourceRegistry.get('support.test-section-zz-ivb')
+    const [target]=bench.getEnhanceTargets()
+    const {camera,scene}=viewerService.require()
+    const cutaway=[]
+    for(let i=0;i<scene.primitives.length;i++){
+      const collection=scene.primitives.get(i)
+      if(!(collection instanceof window.Cesium.PrimitiveCollection))continue
+      for(let j=0;j<collection.length;j++){
+        const rock=collection.get(j)
+        if(rock.appearance?.material?.type==='ExcavationCutawayRock'){
+          cutaway.push({side:j,visible:collection.show&&rock.show,ready:rock.ready})
+        }
+      }
+    }
+    return {assets:bench.getActiveAssetPaths(),bench:target&&{ready:target.object.ready,matrix:Array.from(target.object.modelMatrix),
+      fronts:[target.metadata.lowerFront,target.metadata.middleFront,target.metadata.upperFront],
+      faceRelief:target.metadata.faceReliefLimitM,source:target.metadata.profileSource},
+      supports:supports.getEnhanceTargets().map(target=>({ready:target.object.ready,matrix:Array.from(target.object.modelMatrix),length:target.metadata.lengthM})),
+      cutaway,camera:{position:Array.from(window.Cesium.Cartesian3.pack(camera.positionWC,[])),
+        direction:Array.from(window.Cesium.Cartesian3.pack(camera.directionWC,[]))}}
+  })
+  const request='在YK2+244装配三台阶和后方15米ZZ-IVb支护'
+  const assembly=await run('assemble_scene_at_mileage',{targetMileage:report.mileage,description:request,userRequest:request,
+    resourceIds:['rock.three-bench','support.test-section-zz-ivb']})
+  assert.equal(assembly.ok,true,JSON.stringify(assembly))
+  report.overview=await capture()
+  assert.deepEqual(report.overview.assets,['/data/tunnel/三台阶.glb'])
+  assert.equal(report.overview.bench.ready,true)
+  assert.deepEqual(report.overview.bench.fronts,[0,6,12])
+  assert.equal(report.overview.bench.faceRelief,.22)
+  assert.equal(report.overview.supports.length,1)
+  assert.equal(report.overview.supports[0].length,15)
+  await screenshot('overview')
+  report.overview=await capture()
+  assert.equal(report.overview.cutaway.length,2)
+  assert.equal(report.overview.cutaway.filter(rock=>rock.visible&&rock.ready).length,1)
+
+  const plan=await run('plan_task_visual_review',{objective:'component-detail',focusResourceIds:['rock.three-bench'],
+    questions:['能否辨认三个台阶？'],userRequest:'查看三个台阶的开挖面'})
+  assert.equal(plan.ok,true,JSON.stringify(plan))
+  const detail=await run('apply_task_visual_review',{taskId:plan.taskId})
+  assert.equal(detail.ok,true,JSON.stringify(detail))
+  report.detail=await capture()
+  assert.deepEqual(report.detail.bench.matrix,report.overview.bench.matrix)
+  assert.deepEqual(report.detail.supports,report.overview.supports)
+  await screenshot('detail')
+  report.detail=await capture()
+  assert.equal(report.detail.cutaway.filter(rock=>rock.visible&&rock.ready).length,1)
+  assert.notEqual(report.detail.cutaway.find(rock=>rock.visible).side,report.overview.cutaway.find(rock=>rock.visible).side)
+
+  const restore=await run('restore_task_visual_review',{taskId:plan.taskId})
+  assert.equal(restore.ok,true,JSON.stringify(restore))
+  report.restored=await capture()
+  const original=report.overview.camera,restored=report.restored.camera
+  assert(original.position.every((value,index)=>Math.abs(value-restored.position[index])<.001))
+  assert(original.direction.every((value,index)=>Math.abs(value-restored.direction[index])<1e-7))
+  assert.deepEqual(report.restored.supports,report.overview.supports)
+
+  const supportPlan=await run('plan_task_visual_review',{objective:'component-detail',focusResourceIds:['support.test-section-zz-ivb'],
+    questions:['查看钢拱架。'],userRequest:'查看后方支护细部'})
+  const supportDetail=await run('apply_task_visual_review',{taskId:supportPlan.taskId})
+  assert.equal(supportDetail.ok,true,JSON.stringify(supportDetail))
+  await screenshot('support-detail')
+  report.supportDetail=await capture()
+  assert.equal(report.supportDetail.cutaway.length,2)
+  assert.equal(report.supportDetail.cutaway.some(rock=>rock.visible),false)
+
+  const standaloneRequest='在YK2+244查看三台阶开挖'
+  const standalone=await run('assemble_scene_at_mileage',{targetMileage:report.mileage,description:standaloneRequest,
+    userRequest:standaloneRequest,resourceIds:['rock.three-bench']})
+  assert.equal(standalone.ok,true,JSON.stringify(standalone))
+  const standalonePlan=await run('plan_task_visual_review',{objective:'component-detail',focusResourceIds:['rock.three-bench'],
+    questions:['分别检查三个掌子面。'],userRequest:standaloneRequest})
+  assert.equal(standalonePlan.ok,true,JSON.stringify(standalonePlan))
+  const standaloneDetail=await run('apply_task_visual_review',{taskId:standalonePlan.taskId})
+  assert.equal(standaloneDetail.ok,true,JSON.stringify(standaloneDetail))
+  report.standalone=await capture()
+  assert.deepEqual(report.standalone.bench.matrix,report.overview.bench.matrix)
+  assert.deepEqual(report.standalone.supports,[])
+  await screenshot('standalone')
+  report.standalone=await capture()
+  assert.equal(report.standalone.cutaway.length,2)
+  assert.equal(report.standalone.cutaway.filter(rock=>rock.visible&&rock.ready).length,1)
+  await run('reset_task_scene',{})
+  report.reset=await capture()
+  assert.deepEqual(report.reset.cutaway,[])
+  const renderErrors=await page.locator('.cesium-widget-errorPanel').allTextContents()
+  assert.equal(renderErrors.length,0,renderErrors.join('\n'))
+  assert.equal(report.errors.length,0,report.errors.join('\n'))
+  report.passed=true
+  console.log('Three-bench asset, 15 m support, detail view and restoration verified')
+} finally {
+  await fs.writeFile(output+'/report.json',JSON.stringify(report,null,2)+'\n')
+  await browser.close()
+}

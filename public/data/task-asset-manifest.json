@@ -284,7 +284,7 @@
     {
       "path": "/data/tunnel/三台阶.glb",
       "algorithm": "sha256-bytes-v1",
-      "digest": "9cc499837ae167d917c24d06f32d5f94deafa93dd5386d4041cbe7bc8e2bda0b"
+      "digest": "19b54672f15ebf38b117e673ad8b8bbd0b913f2240d99783d5f55021b5cfed37"
     },
     {
       "path": "/data/blast/blast-design.json",

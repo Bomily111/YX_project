@@ -35,6 +35,7 @@ import { installPlatformModelControls } from '@/platform/input/PlatformModelCont
 
 const ctx = getCurrentInstance();
 const _this = ctx.appContext.config.globalProperties;
+const props = defineProps<{ centerOrbitOnPivot?: boolean }>();
 
 const cursorTypeStyle = ref('');
 const viewerHost = ref<HTMLElement>();
@@ -69,7 +70,7 @@ onBeforeMount(() => {
       loadMap(DTScopeEngine.viewer);
     }
     let viewer = DTScopeEngine.viewer;
-    navigation = installPlatformModelControls(viewer);
+    navigation = installPlatformModelControls(viewer, undefined, () => !!props.centerOrbitOnPivot);
 
     let handler = createScreenSpaceEventHandler('main.pointer-style', viewer.canvas);
     inputHandler = handler;

@@ -557,7 +557,8 @@ async function inspectOverlappingHandoffLabels(page, mode) {
         if (rgba[p] >= 230 && rgba[p + 1] >= 240 && rgba[p + 2] >= 245) focused++
         else if (rgba[p] < 170 && rgba[p + 1] >= 210 && rgba[p + 2] >= 220) idle++
       }
-      return { focused, idle }
+      const rect = canvas.getBoundingClientRect()
+      return { focused, idle, anchor: { x: anchor.x + rect.left, y: anchor.y + rect.top } }
     }, index)
     for (const [index, event] of ['起爆', '启风'].entries()) {
       const hit = samples[index].sampleTarget
@@ -567,12 +568,13 @@ async function inspectOverlappingHandoffLabels(page, mode) {
       await renderReviewFrames(page)
       const active = await sampleLeader(index)
       const other = await sampleLeader(1 - index)
-      assert.ok(active.focused > 0 && active.idle === 0 && other.focused === 0, JSON.stringify({ active, other }))
+      // The other model can lie on the same screen-space path in this overlap fixture.
+      assert.ok(active.focused > 0 && active.idle === 0 && other.idle === 0, JSON.stringify({ active, other }))
       focusedLeaders.push({ event, active, other })
       await page.screenshot({ path: `${output}/handoff-focus-${index === 0 ? 'cloud' : 'fan'}.png` })
       pickedEvents.push(event)
     }
-    const hit = samples[1].sampleTarget
+    const hit = focusedLeaders[1].active.anchor
     await page.mouse.click(hit.x, hit.y)
     await page.locator('.related-event').waitFor({ state: 'detached' })
     await renderReviewFrames(page)
@@ -707,7 +709,7 @@ async function compareReviewLabelLayout(scenario) {
       fingerprints: await fingerprints(page, current.taskId) }
     if (!isSupport) result[mode].overlap = await inspectOverlappingHandoffLabels(page, mode)
     if (!isSupport && mode === 'adaptive') {
-      await button.press('Enter')
+      if (await button.getAttribute('aria-pressed') === 'true') await button.press('Enter')
       await page.setViewportSize({ width: 640, height: 360 })
       await renderReviewFrames(page)
       assert.equal(await page.evaluate(async () => {
@@ -722,9 +724,38 @@ async function compareReviewLabelLayout(scenario) {
       await page.setViewportSize(size)
       await renderReviewFrames(page)
       await button.press('Enter')
+      assert.doesNotMatch(await panel.innerText(), /当前视窗空间不足|无法完整显示标注/)
+      assert.equal(await button.getAttribute('aria-pressed'), 'true')
+      assert.equal(await panel.locator('.related-event dt').textContent(), '启风')
+      assert.equal((await readScene(page)).taskId, crowded.taskId)
+      await page.screenshot({ path: `${output}/handoff-retry-after-resize.png` })
+      result[mode].crowdedViewport.recoveredAfterOnePress = true
       await button.press('Enter')
-      assert.doesNotMatch(await panel.innerText(), /当前视窗空间不足/)
-      result[mode].crowdedViewport.recoveredAfterResize = true
+      const beforeFailedLocate = await readScene(page)
+      assert.notDeepEqual(beforeFailedLocate.pose, sceneBefore.pose)
+      const setFanFont = font => page.evaluate(({ id, font }) => {
+        const { entities, clock } = window.__reviewComparison.viewer()
+        const label = entities.getById(id).label
+        const previous = label.font.getValue(clock.currentTime)
+        label.font = new window.Cesium.ConstantProperty(font)
+        return previous
+      }, { id: markerId, font })
+      const normalFont = await setFanFont('600 180px sans-serif')
+      try {
+        await button.press('Enter')
+        await panel.getByRole('status').filter({ hasText: '已保留原视角' }).waitFor({ timeout: 5000 })
+        const afterFailedLocate = await readScene(page)
+        assertSamePose(beforeFailedLocate.pose, afterFailedLocate.pose)
+        assert.deepEqual(placement(beforeFailedLocate), placement(afterFailedLocate))
+        assert.equal(afterFailedLocate.taskId, beforeFailedLocate.taskId)
+        assert.equal(await panel.locator('.related-event dt').textContent(), '启风')
+      } finally {
+        await setFanFont(normalFont)
+      }
+      await button.press('Enter')
+      assert.doesNotMatch(await panel.innerText(), /无法完整显示标注/)
+      assert.equal(await button.getAttribute('aria-pressed'), 'true')
+      result[mode].failedReframe = { test: 'oversized-label', cameraRestored: true, recordRetained: true, retrySucceeded: true }
     }
   }
   assert.equal(result.fixed.taskId, result.adaptive.taskId)
@@ -757,6 +788,18 @@ async function compareReviewLabelLayout(scenario) {
     await panel.waitFor({ state: 'detached' })
     assert.ok((await readScene(page)).overviewGradeLabels.every(label => label.show))
     result.gradeLabels.restoresReloadedLabels = true
+    assert.doesNotMatch(await send(page, '增强当前复盘'), /未完成/)
+    await panel.waitFor()
+    await button.press('Enter')
+    assert.equal(await panel.locator('.related-event dt').textContent(), '启风')
+    assert.doesNotMatch(await send(page, '查看排烟与监测'), /未完成/)
+    await page.waitForFunction(() => document.querySelector('[data-testid="construction-review"]')?.getAttribute('data-stage') === 'ventilation')
+    assert.equal(await page.locator('canvas[data-review-label-leaders]').count(), 0)
+    assert.equal(await panel.locator('.related-event').count(), 0)
+    assert.doesNotMatch(await send(page, '查看出渣交接'), /未完成/)
+    await page.waitForFunction(() => document.querySelector('[data-testid="construction-review"]')?.getAttribute('data-stage') === 'handoff')
+    assert.equal(await button.getAttribute('aria-pressed'), 'false')
+    result.clearedFocusOnStepChange = true
   }
   await reset(page)
   assert.equal(await page.locator('canvas[data-review-label-leaders]').count(), 0)

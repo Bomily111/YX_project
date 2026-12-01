@@ -214,9 +214,13 @@ try {
     assert.equal(after.cloudVisible, initial.cloudVisible)
     await page.screenshot({ path: `${output}/${key}-${role}-linked.png` })
 
-    const hit = await page.evaluate(async id => {
+    const findLabelHit = () => page.evaluate(async id => {
       const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
       const { canvas, clock, entities, scene } = viewerService.require()
+      for (let frame = 0; frame < 2; frame++) await new Promise(resolve => {
+        const stop = scene.postRender.addEventListener(() => { stop(); resolve() })
+        scene.requestRender()
+      })
       const marker = entities.getById(id)
       const projection = window.Cesium.SceneTransforms.worldToWindowCoordinates(scene, marker.position.getValue(clock.currentTime))
       const offset = marker.label.pixelOffset.getValue(clock.currentTime)
@@ -230,12 +234,15 @@ try {
       }
       return null
     }, markerId)
+    const hit = await findLabelHit()
     assert.ok(hit, `${key}: 三维标注 ${markerId} 没有可以直接点击的像素`)
     await page.mouse.click(hit.x, hit.y)
     await page.waitForFunction(name => document.querySelector(`button[aria-label="${name}"]`)?.getAttribute('aria-pressed') === 'false', buttonName, { timeout: 5000 })
     assert.deepEqual(await markerState(), idle)
     assert.equal(await panel.locator('.related-event').count(), 0)
-    await page.mouse.click(hit.x, hit.y)
+    const idleHit = await findLabelHit()
+    assert.ok(idleHit, `${key}: 解除选中后三维标注 ${markerId} 无法点击`)
+    await page.mouse.click(idleHit.x, idleHit.y)
     await page.waitForFunction(name => document.querySelector(`button[aria-label="${name}"]`)?.getAttribute('aria-pressed') === 'true', buttonName)
     assert.deepEqual(await markerState(), selected)
     if (event) assert.deepEqual(await panel.locator('.related-event dt').allTextContents(), [event])
@@ -392,6 +399,80 @@ try {
   assert.ok(sideBaseline.targetCenters[1]?.visible)
   assert.ok(sideBaseline.projectedSpan.width > sharedBaseline.projectedSpan.width * 1.25)
   await page.screenshot({ path: `${output}/side-baseline.png` })
+  if (process.env.ACCEPTANCE_SUPPORT_SECTION_FOCUS === '1') {
+    const readSection = () => page.evaluate(async () => {
+      const { getFocusedTunnelSegment, getTunnelGlbSegment } = await import('/src/utils/Common/DrawLine.ts')
+      const { getTestSectionSupportModels } = await import('/src/modules/support/test-section-resource.ts')
+      const shell = getTunnelGlbSegment(getFocusedTunnelSegment())
+      return {
+        planes: shell.clippingPlanes.length, edgeWidth: shell.clippingPlanes.edgeWidth,
+        color: shell.color.toCssHexString(), matrix: Array.from({ length: 16 }, (_, i) => shell.modelMatrix[i]),
+        silhouettes: getTestSectionSupportModels().map(model => ({ size: model.silhouetteSize,
+          color: model.silhouetteColor.toCssHexString(), tint: model.color.toCssHexString(), blend: model.colorBlendAmount })),
+      }
+    })
+    const originalSection = await readSection()
+    await componentStatus.getByRole('button', { name: '局部剖切与描边' }).click()
+    await componentStatus.getByRole('button', { name: '恢复外壳' }).waitFor()
+    const enhanced = await readSection()
+    assert.equal(enhanced.planes, originalSection.planes + 3)
+    assert.equal(enhanced.edgeWidth, 1)
+    assert.deepEqual(enhanced.matrix, originalSection.matrix)
+    assert.ok(enhanced.silhouettes.length && enhanced.silhouettes.every(style => style.size >= 1 && style.size <= 2))
+    assert.ok(enhanced.silhouettes.every(style => style.tint === (style.size === 2 ? '#ffe4a2' : '#ffc66b') && style.blend === .85))
+    const focus = await readScene('baseline')
+    assertSameCamera(sideBaseline.camera, focus.camera)
+    assert.deepEqual(sideBaseline.supportMatrices, focus.supportMatrices)
+    assert.deepEqual(sideBaseline.supportLayers, focus.supportLayers)
+    assert.deepEqual(sideBaseline.references, focus.references)
+    assert.ok(focus.projectedSpan.endpointsInView && focus.projectedSpan.datumInView)
+    await page.screenshot({ path: `${output}/side-baseline-section-focus.png` })
+    const restorePose = await page.evaluate(async () => {
+      const C = window.Cesium
+      const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+      const { getTestSectionSupportModels } = await import('/src/modules/support/test-section-resource.ts')
+      const { camera, scene } = viewerService.require()
+      const pose = [camera.positionWC, camera.directionWC, camera.upWC].map(({ x, y, z }) => [x, y, z])
+      const nearest = Math.min(...getTestSectionSupportModels().map(model => C.Cartesian3.dot(
+        C.Cartesian3.subtract(model.boundingSphere.center, camera.positionWC, new C.Cartesian3()), camera.directionWC,
+      )))
+      camera.moveBackward(nearest)
+      scene.requestRender()
+      return { pose, move: nearest }
+    })
+    const waitForOutline = async (maximum) => {
+      for (let i = 0; i < 12; i++) {
+        const styles = (await readSection()).silhouettes
+        if (styles.every(style => style.size === (maximum ? 2 : 1) && style.tint === (maximum ? '#ffe4a2' : '#ffc66b'))) {
+          return styles.map(style => style.size)
+        }
+        await page.waitForTimeout(50)
+      }
+      assert.fail(`描边宽度未随投影尺度调整：${JSON.stringify(await readSection())}`)
+    }
+    const distantSizes = await waitForOutline(true)
+    await page.evaluate(async move => {
+      const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+      const { camera, scene } = viewerService.require()
+      camera.moveForward(move * 1.75)
+      scene.requestRender()
+    }, restorePose.move)
+    const nearSizes = await waitForOutline(false)
+    await page.evaluate(async pose => {
+      const C = window.Cesium
+      const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+      const { camera, scene } = viewerService.require()
+      const [destination, direction, up] = pose.map(point => C.Cartesian3.fromArray(point))
+      camera.setView({ destination, orientation: { direction, up } })
+      scene.requestRender()
+    }, restorePose.pose)
+    await componentStatus.getByRole('button', { name: '恢复外壳' }).click()
+    assert.deepEqual(await readSection(), originalSection)
+    assertSameCamera(sideBaseline.camera, (await readScene('baseline')).camera)
+    report.supportSectionFocus = { addedPlanes: 3, outlinedUnits: enhanced.silhouettes.length,
+      sameCamera: true, sameModelMatrices: true, sameReferences: true, restoresDisplay: true,
+      defaultSizes: enhanced.silhouettes.map(style => style.size), distantSizes, nearSizes }
+  }
   await send('复核拟变更版本')
   const sideCandidate = await assertComponentAcrossVersions('candidate', sideBaseline.camera, 'system_anchor')
   assert.ok(sideCandidate.projectedSpan?.endpointsInView)
@@ -487,6 +568,42 @@ try {
   assert.equal(await panel.locator('.events dd').filter({ hasText: '待补' }).count(), 4)
   assert.match(await panel.getByTestId('construction-simulation').innerText(), /CO 模拟相对时间 · 0–60/)
   assert.ok(air.charts.some(chart => chart.owner === 'ventilation.co-analysis' && chart.timeRange[1] > chart.timeRange[0]))
+  if (process.env.ACCEPTANCE_HANDOFF_DEMO === '1') {
+    const demo = panel.getByTestId('handoff-demo')
+    await demo.locator('summary').click()
+    await demo.getByText(/DEMO-YK4000-01/).waitFor()
+    assert.deepEqual(await demo.locator('dt').allTextContents(), ['起爆', '启风', '现场采样', '出渣交接'])
+    const selected = demo.locator('[data-selected="true"]')
+    assert.match(await selected.innerText(), /启风[\s\S]*YK3\+988[\s\S]*DEMO-FAN-01/)
+    await page.screenshot({ path: `${output}/handoff-demo-fan.png` })
+    const blastFromRecord = demo.getByRole('button', { name: '定位起爆对应模型' })
+    await blastFromRecord.press('Enter')
+    assert.match(await selected.innerText(), /起爆[\s\S]*YK4\+000[\s\S]*DEMO-SECTION-01/)
+    assert.equal(await panel.getByRole('button', { name: '定位爆后点云 YK4+000' }).getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(await panel.locator('.related-event dt').allTextContents(), ['起爆'])
+    await blastFromRecord.press('Enter')
+    assert.equal(await blastFromRecord.getAttribute('aria-pressed'), 'true')
+    await demo.getByRole('button', { name: '定位启风对应模型' }).press('Enter')
+    assert.deepEqual(await panel.locator('.related-event dt').allTextContents(), ['启风'])
+    assert.equal(await page.evaluate(async () => {
+      const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+      const { getActiveJetFan } = await import('/src/modules/ventilation/axial-fan-resource.ts')
+      const { clock, entities } = viewerService.require()
+      const marker = entities.getById('construction-review-focus-jet-fan-0')
+      return !!marker && !entities.getById('construction-review-focus-blast-cloud-0') &&
+        window.Cesium.Cartesian3.equals(marker.position.getValue(clock.currentTime), getActiveJetFan().boundingSphere.center)
+    }), true)
+    assert.equal(await demo.getByRole('button').count(), 2)
+    assert.equal(await panel.locator('.events dd').filter({ hasText: '待补' }).count(), 4)
+    assert.equal((await readScene('handoff')).taskId, handoff.taskId)
+    const tunnelId = await page.evaluate(async () => (await import('/src/stores/tunnelStore.ts')).useTunnelStore().currentTunnelId)
+    const other = await page.request.get(`${base}/api/tunnels/${tunnelId}/handoff-cycles/demo?chainage=3999`)
+    assert.equal(other.status(), 200)
+    assert.equal(await other.json(), null)
+    await demo.locator('summary').click()
+    report.demoCycle = { cycleCode: 'DEMO-YK4000-01', items: 4, linkedRoles: ['jet-fan', 'blast-cloud'],
+      recordToScene: true, repeatKeepsSelection: true, fieldItemsStillPending: 4, otherStationEmpty: true }
+  }
   const beforeStationConflict = await readScene('handoff')
   const stationConflicts = []
   for (const station of ['YK2+244', 'ＹＫ２＋２４４']) {

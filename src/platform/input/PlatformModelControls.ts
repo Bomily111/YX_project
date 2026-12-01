@@ -21,7 +21,11 @@ export function platformFocus(viewer: C.Viewer, pickDepth = true): C.Cartesian3 
   return C.Cartesian3.add(camera.positionWC,C.Cartesian3.multiplyByScalar(camera.directionWC,distance,new C.Cartesian3()),new C.Cartesian3())
 }
 /** Same picked-pivot orbit/pan/pointer zoom used by support and ventilation. */
-export function installPlatformModelControls(viewer: C.Viewer, focus = () => platformFocus(viewer, false)) {
+export function installPlatformModelControls(
+  viewer: C.Viewer,
+  focus = () => platformFocus(viewer, false),
+  centerOrbitOnPivot = () => false,
+) {
   installed.get(viewer)?.destroy()
   const controller=viewer.scene.screenSpaceCameraController
   const flags=['enableInputs','enableRotate','enableTranslate','enableZoom','enableTilt','enableLook'] as const
@@ -34,6 +38,7 @@ export function installPlatformModelControls(viewer: C.Viewer, focus = () => pla
   let enu=C.Transforms.eastNorthUpToFixedFrame(focus()),inverse=C.Matrix4.inverseTransformation(enu,new C.Matrix4())
   const align=(point:C.Cartesian3)=>{enu=C.Transforms.eastNorthUpToFixedFrame(point);inverse=C.Matrix4.inverseTransformation(enu,new C.Matrix4())}
   const frame: ModelControlFrame = {
+    get centerOrbitOnPivot(){return centerOrbitOnPivot()},
     get up(){return C.Matrix4.multiplyByPointAsVector(enu,C.Cartesian3.UNIT_Z,new C.Cartesian3())},
     get right(){return C.Matrix4.multiplyByPointAsVector(enu,C.Cartesian3.UNIT_X,new C.Cartesian3())},
     toLocal:point=>{const p=C.Matrix4.multiplyByPoint(inverse,point,new C.Cartesian3());return new C.Cartesian3(p.x,p.z,p.y)},

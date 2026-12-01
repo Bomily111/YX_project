@@ -12,7 +12,7 @@ import { getTestSectionSupportModels,getTestSupportComponentSphere } from '@/mod
 import {getFlowBoundingSphere} from '@/views/ventilation-module/cesiumVentilation'
 import {fitTaskCameraToViewport,clearTaskViewportTarget} from './TaskViewport'
 import {getTaskVolumeDomain} from './TaskVolumeCut'
-import {nativeRockModels, isWorkfaceResource} from '@/modules/rock/native-model-resources'
+import {isNativeRockModel, nativeRockModels, isWorkfaceResource} from '@/modules/rock/native-model-resources'
 import { AXIAL_FAN_ID, AXIAL_FAN_DUCT_ID, JET_FAN_ID, getActiveAxialFan, getActiveAxialFanDuct, getAxialFanPlacement, getActiveJetFan, getJetFanPlacement } from '@/modules/ventilation/axial-fan-resource'
 export const isFanViewResource = (id: string) => id === AXIAL_FAN_ID || id === AXIAL_FAN_DUCT_ID || id === JET_FAN_ID
 export const taskViews = ['overview', 'geographic', 'support-context', 'face', 'support', 'excavation', 'drill', 'blast', 'fan'] as const
@@ -95,6 +95,10 @@ export function focusAxialFanCamera(viewer: C.Viewer, ceiling = false) {
   fitTaskCameraToViewport(viewer, sphere)
   viewer.scene.requestRender()
 }
+export function excavationHandoverOffset(heading:number, radius:number) {
+  return new C.HeadingPitchRange(heading+1.40,-.15,Math.max(60,radius*3))
+}
+
 export function focusTaskCamera(viewer: C.Viewer, ids: readonly string[], chainage: number, view: TaskView,componentFocus?:{resourceId:string;component:string}): void {
   const station = chainageService.positionWithHeadingAt(chainage)
   if (!station) throw new Error('当前任务里程不在中线范围内')
@@ -162,9 +166,11 @@ export function focusTaskCamera(viewer: C.Viewer, ids: readonly string[], chaina
   if (!spheres.length) throw new Error('当前任务没有可聚焦的该类模型；未修改视角')
   const sphere = C.BoundingSphere.fromBoundingSpheres(spheres)
   const handover = view === 'overview' && ids.some(isThreeBenchResourceId) && ids.some(id => id.startsWith('support.test-section'))
-  const offset = view === 'blast' ? blastViewOffset('persp') : new C.HeadingPitchRange(
-    station.heading + (handover ? 1.03 : view==='face'&&workfaceSurface ? -.2 : view === 'face' || view === 'drill' ? Math.PI - 0.3 : view==='excavation'?-.65:0.85), view==='excavation'?-.45:view==='face'&&workfaceSurface?-.1:-0.3,
-    Math.max(handover ? 52 : view === 'overview' ? 65 : view === 'face' ? workfaceSurface ? 13 : 24 : componentSphere ? 18 : 42, sphere.radius * (handover ? 2.7 : view==='face'&&workfaceSurface ? 2.1 : 3)))
+  const geophysical = ids.some(id=>!isNativeRockModel(id)&&/^rock\.(tsp-|tem-|geophysical-grade)/.test(id))
+  const offset = handover && !geophysical ? excavationHandoverOffset(station.heading,sphere.radius)
+    : view === 'blast' ? blastViewOffset('persp') : new C.HeadingPitchRange(
+      station.heading + (handover ? 1.03 : view==='face'&&workfaceSurface ? -.2 : view === 'face' || view === 'drill' ? Math.PI - 0.3 : view==='excavation'?-1.02:0.85), view==='excavation'?-.6:view==='face'&&workfaceSurface?-.1:-0.3,
+      Math.max(handover ? 52 : view === 'overview' ? 65 : view === 'face' ? workfaceSurface ? 13 : 24 : componentSphere ? 18 : 42, sphere.radius * (handover ? 2.7 : view==='face'&&workfaceSurface ? 2.1 : 3)))
   viewer.camera.cancelFlight()
   viewer.camera.viewBoundingSphere(sphere, offset)
   viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)

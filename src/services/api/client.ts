@@ -40,6 +40,20 @@ export class ApiError extends Error {
   }
 }
 
+export type HandoffEventKind = 'blast' | 'fan-start' | 'sampling' | 'handoff'
+
+export interface HandoffDemoCycle {
+  cycleCode: string
+  chainageM: number
+  sourceKind: 'demo'
+  sourceLabel: string
+  events: { kind: HandoffEventKind; minute: number; station: number; referenceId: string }[]
+}
+
+export function fetchHandoffDemoCycle(tunnelId: string, station: number, signal?: AbortSignal) {
+  return request<HandoffDemoCycle | null>(`/tunnels/${encodeURIComponent(tunnelId)}/handoff-cycles/demo?chainage=${station}`, { signal })
+}
+
 // ── GET /api/tunnels ─────────────────────────────────────
 export interface TunnelSummary {
   id: string; project_id: string; name: string; code: string

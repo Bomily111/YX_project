@@ -62,47 +62,6 @@
       </div>
     </div>
 
-    <div v-else-if="displayMode === 'correction'" class="rwf-correction">
-      <div class="rwf-correction-legend">
-        <span><i class="design"></i>设计</span><span><i class="forecast"></i>预测</span><span><i class="observed"></i>揭露</span>
-        <small>颜色越暖表示与设计偏差越大</small>
-      </div>
-      <div class="rwf-correction-tracks">
-        <div class="rwf-c-track"><label>设计</label><span class="stable" style="width:32%">Ⅲ级</span><span class="attention" style="width:39%">Ⅳ级</span><span class="risk" style="width:29%">Ⅴ级</span></div>
-        <div class="rwf-c-track"><label>预测</label><span class="stable" style="width:28%">Ⅲ级</span><span class="attention" style="width:45%">Ⅳ级</span><span class="risk" style="width:27%">Ⅴ级</span></div>
-        <div class="rwf-c-track"><label>揭露</label><span class="revealed" style="width:24%">已揭露</span><span class="current" style="width:16%">本循环</span><span class="pending" style="width:60%">待开挖校正</span></div>
-        <i class="rwf-cursor" style="left:40%"><b>YK2+258</b></i>
-        <div class="rwf-c-axis"><span>YK2+244</span><span>YK2+269</span><span>YK2+294</span><span>YK2+319</span><span>YK2+344</span></div>
-      </div>
-      <div class="rwf-correction-note">
-        <strong>本循环修正</strong><span>异常边界前移 <b>6 m</b></span><span>置信度提升 <b>6%</b></span>
-      </div>
-    </div>
-
-    <div v-else-if="displayMode === 'monitoring'" class="rwf-monitoring">
-      <div class="rwf-monitor-cards">
-        <div v-for="metric in context.metrics" :key="metric.label" :class="metric.tone">
-          <span>{{ metric.label }}</span><strong>{{ metric.value }}<small>{{ metric.unit }}</small></strong><em>{{ metric.note }}</em>
-        </div>
-      </div>
-      <div class="rwf-trend-chart">
-        <div class="rwf-block-title"><span>近 24 h 变形趋势</span><small>单位：mm</small></div>
-        <svg viewBox="0 0 420 72" preserveAspectRatio="none" aria-label="拱顶沉降与周边收敛趋势">
-          <path class="grid" d="M0 18H420M0 36H420M0 54H420"></path>
-          <path class="area" d="M0 58 L55 56 L110 53 L165 49 L220 47 L275 43 L330 41 L380 37 L420 35 L420 72 L0 72 Z"></path>
-          <path class="settlement" d="M0 58 L55 56 L110 53 L165 49 L220 47 L275 43 L330 41 L380 37 L420 35"></path>
-          <path class="convergence" d="M0 62 L55 61 L110 58 L165 57 L220 53 L275 51 L330 48 L380 46 L420 43"></path>
-        </svg>
-        <div class="rwf-trend-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>当前</span></div>
-        <div class="rwf-trend-legend"><span><i class="cyan"></i>拱顶沉降</span><span><i class="green"></i>周边收敛</span></div>
-      </div>
-      <div class="rwf-alert-queue">
-        <div class="rwf-block-title"><span>预警队列</span><small>1 条待跟踪</small></div>
-        <div class="rwf-alert-item"><i></i><div><b>周边收敛速率上升</b><span>12:40 · 黄色预警</span></div><em>已处置</em></div>
-        <div class="rwf-alert-empty"><i></i>当前无新增红色预警</div>
-      </div>
-    </div>
-
     <div v-else-if="displayMode === 'face'" class="rwf-face-zones">
       <div class="rwf-face-legend">
         <strong>掌子面分区图例</strong>
@@ -148,8 +107,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-type RockStage = 'baseline' | 'prediction' | 'correction'
-type DirectoryNode = RockStage | 'monitoring'
+type RockStage = 'baseline' | 'prediction'
 type Metric = { label: string; value: string; unit?: string; note: string; tone?: 'cyan' | 'green' | 'amber' | 'red' }
 type Band = { label: string; note: string; width: number; color: string }
 type FooterContext = {
@@ -165,7 +123,6 @@ type GradeSegment = { start: number; end: number; grade: string | null }
 
 const props = defineProps<{
   stage: RockStage
-  directoryNode: DirectoryNode
   activeKey?: string
 }>()
 
@@ -200,38 +157,6 @@ const contexts: Record<string, FooterContext> = {
       { label: '渐变段', note: '较破碎', width: 28, color: '#d5b23d' },
       { label: '异常段', note: '富水风险', width: 22, color: '#26aee8' },
       { label: '稳定段', note: '较完整', width: 25, color: '#3b92bb' },
-    ],
-  },
-  correction: {
-    title: '揭露校正 · 实测反馈', subtitle: '掌子面揭露、素描与设计预测差异同步归档', badges: ['本循环 3.5 m', '待复核 1 项'],
-    metrics: [
-      { label: '实测等级', value: 'Ⅳ', unit: '级', note: '与预测一致', tone: 'amber' },
-      { label: '节理组数', value: '3', unit: '组', note: '局部较发育', tone: 'cyan' },
-      { label: '渗水状态', value: '滴水', note: '未触发预警', tone: 'green' },
-      { label: '模型修正量', value: '+6', unit: '%', note: '置信度提升', tone: 'green' },
-    ],
-    profileTitle: '设计—预测—揭露差异带', range: '最近 4 个开挖循环',
-    bands: [
-      { label: '已校正', note: 'YK2+244', width: 23, color: '#2bbd8c' },
-      { label: '已校正', note: 'YK2+251', width: 25, color: '#36a9cf' },
-      { label: '本循环', note: 'YK2+258', width: 27, color: '#d5b23d' },
-      { label: '待揭露', note: '前方', width: 25, color: '#526b7a' },
-    ],
-  },
-  monitoring: {
-    title: '监测预警 · 围岩响应', subtitle: '变形、应力与地下水实时监测', badges: ['在线测点 48/50', '无红色预警'],
-    metrics: [
-      { label: '拱顶沉降', value: '3.8', unit: 'mm', note: '24 h +0.3 mm', tone: 'green' },
-      { label: '周边收敛', value: '5.2', unit: 'mm', note: '变化率平稳', tone: 'green' },
-      { label: '围岩压力', value: '0.18', unit: 'MPa', note: '阈值 0.30 MPa', tone: 'cyan' },
-      { label: '预警事件', value: '1', unit: '条', note: '黄色 · 已处置', tone: 'amber' },
-    ],
-    profileTitle: '近 24 小时稳定性趋势', range: '每 2 小时自动更新',
-    bands: [
-      { label: '稳定', note: '00:00–06:00', width: 25, color: '#2bbd8c' },
-      { label: '稳定', note: '06:00–12:00', width: 25, color: '#32aebc' },
-      { label: '关注', note: '12:00–18:00', width: 25, color: '#d5b23d' },
-      { label: '已恢复', note: '18:00–当前', width: 25, color: '#2bbd8c' },
     ],
   },
   tsp: {
@@ -299,14 +224,11 @@ const fallbackKeys: Record<string, string> = {
 
 const displayMode = computed(() => {
   if (props.activeKey === 'geophysical_grade') return 'grade'
-  if (props.directoryNode === 'monitoring') return 'monitoring'
   if (props.activeKey === 'face_sketch') return 'face'
   if (!props.activeKey && props.stage === 'baseline') return 'baseline'
-  if (!props.activeKey && props.stage === 'correction') return 'correction'
   return 'dashboard'
 })
 const context = computed(() => {
-  if (props.directoryNode === 'monitoring') return contexts.monitoring
   const key = props.activeKey ? (contexts[props.activeKey] ? props.activeKey : fallbackKeys[props.activeKey]) : props.stage
   return contexts[key || props.stage] || contexts.prediction
 })
@@ -404,26 +326,6 @@ onMounted(async () => {
 .rwf-design-cards { display:grid;grid-template-columns:repeat(2,1fr);gap:7px;div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 10px;border:1px solid rgba(60,143,174,.14);border-radius:5px;background:linear-gradient(135deg,rgba(12,52,71,.34),rgba(7,27,42,.18))}span{color:#5e8092;font-size:8px}strong{color:#a7dae3;font-size:12px;font-weight:600}.amber{color:#dfc35e}.green{color:#68d2a1}small{grid-column:1/-1;margin-top:3px;color:#4e6e7e;font-size:8px} }
 .rwf-scheme-line { display:grid;grid-template-columns:66px 1fr;gap:7px;padding:5px 0;border-bottom:1px solid rgba(67,136,160,.09);font-size:9px;&:last-child{border-bottom:0}span{color:#5d7d8e}b{color:#a5bdca;font-weight:500;text-align:right} }
 
-/* 揭露校正：三阶段对照 + 修正结论 + 入模日志。 */
-.rwf-correction { height:163px;display:grid;grid-template-columns:1.5fr .9fr .8fr;gap:12px;padding:12px 18px 13px;box-sizing:border-box; }
-.rwf-compare-grid { display:grid;grid-template-columns:1fr 18px 1fr 18px 1fr;align-items:stretch;gap:3px; }
-.rwf-compare-card { display:flex;min-width:0;flex-direction:column;justify-content:center;padding:8px 9px;border:1px solid rgba(68,146,174,.18);border-radius:6px;background:rgba(10,40,57,.28);span{color:#66899a;font-size:8px}strong{margin:5px 0 3px;color:#8eddec;font-size:18px}small{overflow:hidden;color:#587687;font-size:8px;text-overflow:ellipsis;white-space:nowrap}&.forecast{border-color:rgba(67,207,197,.22)}&.observed{border-color:rgba(102,211,153,.22)} }
-.rwf-compare-arrow { display:grid;place-items:center;color:#426a7c;font-size:14px; }
-.rwf-correction-result,.rwf-update-log { padding:8px 10px;border:1px solid rgba(64,147,177,.14);border-radius:6px;background:rgba(8,37,53,.24); }
-.rwf-correction-result p { display:flex;gap:6px;margin:0 0 8px;color:#8ea8b5;font-size:8px;line-height:1.4;i{width:5px;height:5px;margin-top:3px;flex:none;border-radius:50%;background:#e3bd4b;box-shadow:0 0 5px #e3bd4b} }
-.rwf-delta-row { display:grid;grid-template-columns:repeat(3,1fr);gap:4px;span{padding:5px 3px;border-radius:3px;color:#526f80;background:rgba(18,64,82,.28);font-size:7px;text-align:center}b{display:block;margin-top:2px;color:#73d6bb;font-size:10px} }
-.rwf-update-log { display:flex;flex-direction:column;span{display:grid;grid-template-columns:5px 31px 1fr;align-items:center;gap:5px;padding:4px 0;color:#6f8997;font-size:8px}span i{width:4px;height:4px;border-radius:50%;background:#42c9df}span b{color:#557c8e;font-weight:500} }
-
-/* 监测预警：指标、实时趋势、告警队列三段式。 */
-.rwf-monitoring { height:163px;display:grid;grid-template-columns:1.1fr 1.35fr .8fr;gap:12px;padding:12px 18px 13px;box-sizing:border-box; }
-.rwf-monitor-cards { display:grid;grid-template-columns:repeat(2,1fr);gap:6px;div{padding:7px 9px;border:1px solid rgba(62,145,174,.14);border-radius:5px;background:rgba(8,38,55,.25)}span,em{display:block;color:#5c7d8e;font-size:8px}strong{display:block;margin:3px 0;color:#8ddce9;font:600 14px Consolas,sans-serif}strong small{margin-left:2px;color:#66899a;font-size:8px}.green strong{color:#67d4a2}.amber strong{color:#dfbf54}em{font-style:normal} }
-.rwf-trend-chart { position:relative;min-width:0;padding:6px 9px 4px;border:1px solid rgba(62,145,174,.14);border-radius:6px;background:rgba(7,31,46,.25);svg{display:block;width:100%;height:65px;overflow:visible}.grid{fill:none;stroke:rgba(83,140,161,.13);stroke-width:1}.area{fill:rgba(38,190,218,.07)}.settlement,.convergence{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}.settlement{stroke:#43d8eb}.convergence{stroke:#61d39f} }
-.rwf-trend-axis { display:flex;justify-content:space-between;color:#486b7c;font:7px Consolas,monospace; }
-.rwf-trend-legend { position:absolute;right:9px;top:7px;display:flex;gap:8px;color:#638394;font-size:7px;span{display:flex;align-items:center;gap:3px}i{width:8px;height:2px}.cyan{background:#43d8eb}.green{background:#61d39f} }
-.rwf-alert-queue { padding:7px 9px;border:1px solid rgba(62,145,174,.14);border-radius:6px;background:rgba(7,31,46,.25); }
-.rwf-alert-item { display:grid;grid-template-columns:6px 1fr auto;align-items:center;gap:7px;padding:7px;border:1px solid rgba(213,177,62,.18);border-radius:4px;background:rgba(160,112,19,.08);>i{width:5px;height:5px;border-radius:50%;background:#e3bd4b;box-shadow:0 0 6px #e3bd4b}div{display:flex;min-width:0;flex-direction:column;gap:2px}b{color:#bcae7d;font-size:8px}span{color:#6f735e;font-size:7px}em{color:#64b99a;font-size:7px;font-style:normal} }
-.rwf-alert-empty { display:flex;align-items:center;gap:5px;margin-top:8px;color:#567b70;font-size:8px;i{width:5px;height:5px;border-radius:50%;background:#56cf98} }
-
 /* 掌子面素描：按空间部位展示，不使用里程轴。 */
 .rwf-face-zones { height:163px;display:grid;grid-template-columns:1.2fr repeat(4,1fr);gap:9px;padding:13px 18px;box-sizing:border-box; }
 .rwf-face-summary,.rwf-zone-card { display:flex;min-width:0;flex-direction:column;justify-content:center;padding:10px 12px;border:1px solid rgba(62,145,174,.15);border-radius:7px;background:rgba(8,38,55,.26); }
@@ -439,14 +341,6 @@ onMounted(async () => {
 .rwf-design-scale { position:relative;grid-column:2;display:flex;align-items:flex-end;justify-content:space-between;margin:0 24px;border-top:1px solid rgba(69,135,158,.26);color:#486b7d;font-size:7px; }
 .rwf-scale-marker { position:absolute;bottom:8px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;color:#56cde1;font-size:7px;&::after{content:'';width:1px;height:10px;margin-top:2px;background:#36dcef;box-shadow:0 0 5px #36dcef}b{font:8px Consolas,monospace} }
 
-.rwf-correction { grid-template-columns:92px 1fr 130px;gap:12px;padding:10px 16px 12px; }
-.rwf-correction-legend { display:flex;flex-direction:column;justify-content:center;gap:8px;padding:7px 9px;border:1px solid rgba(64,147,177,.14);border-radius:6px;background:rgba(8,37,53,.24);span{display:flex;align-items:center;gap:6px;color:#7996a5;font-size:8px}i{width:13px;height:4px;border-radius:2px;background:#5a9fc6}.forecast{background:#31c9bb}.observed{background:#63d395}small{margin-top:2px;color:#4c6b7b;font-size:7px;line-height:1.35} }
-.rwf-correction-tracks { position:relative;display:grid;grid-template-rows:repeat(3,23px) 18px;gap:6px;padding-top:2px; }
-.rwf-c-track { display:flex;margin-left:42px;overflow:hidden;border:1px solid rgba(59,142,173,.18);border-radius:3px;background:rgba(5,28,43,.4);label{position:absolute;left:0;width:35px;color:#648597;font-size:8px;line-height:23px}span{display:flex;align-items:center;justify-content:center;border-right:1px solid rgba(255,255,255,.12);color:#d4e2e7;font-size:8px;text-shadow:0 1px 2px #000}.stable{background:rgba(53,131,170,.62)}.attention{background:rgba(201,166,53,.62)}.risk{background:rgba(173,74,43,.62)}.revealed{background:rgba(62,181,140,.58)}.current{background:rgba(47,207,219,.68)}.pending{background:repeating-linear-gradient(135deg,rgba(48,76,89,.5) 0 6px,rgba(66,94,107,.5) 6px 8px);color:#708f9e} }
-.rwf-cursor { position:absolute;z-index:3;top:-2px;bottom:18px;width:1px;background:#43e4f1;box-shadow:0 0 6px #43e4f1;b{position:absolute;top:-8px;left:4px;color:#5edcea;font:7px Consolas,monospace;white-space:nowrap} }
-.rwf-c-axis { position:relative;margin-left:42px;border-top:1px solid rgba(67,127,150,.25);span{position:absolute;top:4px;color:#486a7b;font:7px Consolas,monospace;transform:translateX(-50%);&:nth-child(1){left:0;transform:none}&:nth-child(2){left:25%}&:nth-child(3){left:50%}&:nth-child(4){left:75%}&:nth-child(5){right:0;transform:none}} }
-.rwf-correction-note { display:flex;flex-direction:column;justify-content:center;gap:9px;padding:8px 10px;border:1px solid rgba(64,147,177,.14);border-radius:6px;background:rgba(8,37,53,.24);strong{color:#8eb4c5;font-size:9px}span{display:flex;justify-content:space-between;color:#5e7d8d;font-size:8px}b{color:#67d2aa;font-size:10px} }
-
 .rwf-face-zones { grid-template-columns:145px 1fr 125px;gap:14px;padding:10px 16px 11px; }
 .rwf-face-legend,.rwf-face-note { display:flex;flex-direction:column;justify-content:center;padding:8px 10px;border:1px solid rgba(62,145,174,.15);border-radius:6px;background:rgba(8,38,55,.26); }
 .rwf-face-legend { strong{margin-bottom:7px;color:#8eafbe;font-size:9px}span{display:flex;align-items:center;gap:7px;margin:4px 0;color:#668696;font-size:8px}i{width:13px;height:4px;border-radius:2px;background:#4da77f}.jointed{background:#c5a13d}.broken{background:#c66043}.water{background:#31a9df} }
@@ -461,17 +355,9 @@ onMounted(async () => {
 .rwf-source-stack,
 .rwf-scheme-summary,
 .rwf-design-cards > div,
-.rwf-compare-card,
-.rwf-correction-result,
-.rwf-update-log,
-.rwf-monitor-cards > div,
-.rwf-trend-chart,
-.rwf-alert-queue,
 .rwf-face-summary,
 .rwf-zone-card,
 .rwf-baseline-legend,
-.rwf-correction-legend,
-.rwf-correction-note,
 .rwf-face-legend,
 .rwf-face-note {
   border-color: rgba(0, 170, 255, .12);
@@ -479,7 +365,6 @@ onMounted(async () => {
 }
 .rwf-profile-track,
 .rwf-track,
-.rwf-c-track,
 .rwf-face-arch {
   border-color: rgba(0, 170, 255, .2);
   background-color: #061528;
@@ -505,22 +390,6 @@ onMounted(async () => {
 .rwf-design-step { grid-template-columns:38px 1fr;column-gap:9px;i{width:32px;height:32px}i b{font-size:10px}span{font-size:10px;line-height:1.25}strong{font-size:12px;line-height:1.35}small{font-size:9px;line-height:1.3;white-space:normal} }
 .rwf-design-scale { margin-inline:28px;font-size:9px; }
 .rwf-scale-marker { bottom:11px;font-size:9px;b{font-size:9px} }
-
-.rwf-correction { grid-template-columns:106px 1fr 150px;gap:14px;padding:12px 18px 13px; }
-.rwf-correction-legend { gap:10px;padding:9px 11px;span{font-size:10px}i{width:16px;height:5px}small{font-size:9px;line-height:1.45} }
-.rwf-correction-tracks { grid-template-rows:repeat(3,27px) 20px;gap:7px;padding-top:3px; }
-.rwf-c-track { margin-left:48px;label{width:40px;font-size:10px;line-height:27px}span{font-size:10px;line-height:1;white-space:nowrap} }
-.rwf-c-axis { margin-left:48px;span{top:5px;font-size:9px} }
-.rwf-cursor b { top:-10px;font-size:9px; }
-.rwf-correction-note { gap:12px;padding:10px 12px;strong{font-size:11px}span{font-size:10px}b{font-size:12px} }
-
-.rwf-monitor-cards { gap:8px;div{padding:9px 10px}span,em{font-size:9px;line-height:1.3}strong{margin:4px 0;font-size:16px}strong small{font-size:9px} }
-.rwf-trend-chart { padding:8px 11px 6px;svg{height:82px} }
-.rwf-trend-axis { font-size:9px; }
-.rwf-trend-legend { right:11px;top:9px;gap:10px;font-size:9px; }
-.rwf-alert-queue { padding:9px 11px; }
-.rwf-alert-item { padding:9px;gap:8px;b{font-size:10px;line-height:1.3}span,em{font-size:9px} }
-.rwf-alert-empty { margin-top:10px;font-size:9px; }
 
 .rwf-face-zones { grid-template-columns:165px 1fr 145px;gap:18px;padding:12px 18px 13px; }
 .rwf-face-legend,.rwf-face-note { padding:10px 12px; }

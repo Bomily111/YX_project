@@ -92,6 +92,7 @@ export class SupportCesiumScene {
     const enu = Cesium.Transforms.eastNorthUpToFixedFrame(interactionAnchor)
     const inverseEnu = Cesium.Matrix4.inverseTransformation(enu, new Cesium.Matrix4())
     const interactionFrame: ModelControlFrame = {
+      centerOrbitOnPivot: true,
       up: Cesium.Matrix4.multiplyByPointAsVector(enu, Cesium.Cartesian3.UNIT_Z, new Cesium.Cartesian3()),
       right: Cesium.Matrix4.multiplyByPointAsVector(enu, Cesium.Cartesian3.UNIT_X, new Cesium.Cartesian3()),
       toLocal: position => {

@@ -7,6 +7,7 @@ import { layers } from '@/views/ventilation-module/cesiumVentilation'
 import {
   getVentilationCoData,
   getVentilationTransientData,
+  registerVentilationModule,
   useVentilationThermalSnapshot,
   useVentilationTransientScenario,
   ventilationCoResource,
@@ -19,10 +20,30 @@ import {
   ventilationSnapshotResources,
 } from '@/modules/ventilation/resources'
 import { AGENT_SCENE_RESOURCES } from '@/platform/tasks/samples/SceneExplorationWorkflow'
+import { moduleRegistry } from '@/platform/modules/ModuleRegistry'
+import { resourceRegistry } from '@/platform/resources/ResourceRegistry'
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ventilation resource split', () => {
+  it('registers the ventilation module on a cold entry without loading the public tunnel for CFD', () => {
+    expect(resourceRegistry.get('common.tunnel')).toBeUndefined()
+
+    registerVentilationModule()
+    try {
+      registerVentilationModule()
+      expect(moduleRegistry.get('ventilation')).toBe(ventilationModuleManifest)
+      expect(resourceRegistry.resolveLoadOrder(['ventilation.axial-fan']).map(({ id }) => id))
+        .toEqual(['common.tunnel', 'ventilation.axial-fan'])
+      expect(resourceRegistry.resolveLoadOrder(['ventilation.steady-cfd']).map(({ id }) => id))
+        .toEqual(['ventilation.scene', 'ventilation.steady-cfd'])
+    } finally {
+      moduleRegistry.unregister('ventilation')
+      const commonTunnel = resourceRegistry.require('common.tunnel')
+      resourceRegistry.register(commonTunnel)()
+    }
+  })
+
   it('renders the selected right-tunnel thermal slice and preserves it when the old slice unloads', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public${url}`, 'utf8')) })))
     const viewer = { scene: { primitives: new Cesium.PrimitiveCollection(), requestRender: vi.fn() }, isDestroyed: () => false } as any

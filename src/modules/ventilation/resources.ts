@@ -6,6 +6,7 @@ import type { TaskContext } from '@/platform/context/TaskContext'
 import { taskManualControlsEnabled } from '@/platform/tasks/taskManualControls'
 import type { SceneModuleManifest } from '@/platform/modules/types'
 import { moduleRegistry } from '@/platform/modules/ModuleRegistry'
+import { registerCommonResources } from '@/platform/resources/common'
 import {
   destroyVentilation,
   buildSteadyLayers,
@@ -653,6 +654,7 @@ export const ventilationModuleManifest: SceneModuleManifest = {
 }
 
 export function registerVentilationModule(): void {
+  registerCommonResources()
   if (!moduleRegistry.get('ventilation')) moduleRegistry.register(ventilationModuleManifest)
 }
 

@@ -1,8 +1,8 @@
 <template>
-  <div class="dashboard-container" :class="{ 'rock-workspace': showRockWorkspaceShell, 'platform-workspace': showPlatformWorkspaceShell }"
+  <div class="dashboard-container" :class="{ 'rock-workspace': showRockWorkspaceShell, 'platform-workspace': showPlatformWorkspaceShell, 'rock-research-data': rockDirectoryNode === 'research' }"
     :data-construction-review-stage="constructionReviewStage">
     <div class="globe-layer">
-      <DTGlobe />
+      <DTGlobe :center-orbit-on-pivot="!activeScene || isWorkfaceScene" />
     </div>
     <div v-if="showFramedWorkspaceShell" class="rock-viewport-rim" aria-hidden="true"></div>
 
@@ -233,25 +233,26 @@
       @navigate="navigatePlatformModule"
     />
 
-    <!-- 其他场景使用原数据面板；隧洞围岩数据监测归入“监测预警”目录 -->
+    <aside v-if="showRockWorkspaceShell && rockDirectoryNode === 'research'" class="rock-research-panel" aria-label="其他课题数据">
+      <h2>其他课题数据</h2>
+      <p>暂无已接入的其他课题数据。</p>
+    </aside>
+
     <SceneDataPanel
-      :show="!!activeScene && (isWorkfaceScene ? rockDirectoryNode === 'monitoring' : sceneModuleSection === 'monitoring') && !processingModelKey"
+      :show="!!activeScene && !isWorkfaceScene && sceneModuleSection === 'monitoring' && !processingModelKey"
       :scene-key="activeScene"
       :is-model-view-mode="isModelViewMode"
       placement="right"
       @select-layer="handleLayerSelect"
     />
 
-    <!-- 场景右侧操控面板：围岩阶段使用数字孪生中心，监测预警使用曲线与预警报告 -->
     <PredictionCenter
-      v-if="isWorkfaceScene && rockDirectoryNode !== 'monitoring' && !showGeophysicalVoxelWorkbench"
+      v-if="isWorkfaceScene && rockDirectoryNode !== 'research' && !showGeophysicalVoxelWorkbench"
       :show="!!activeScene"
       :active-action="currentActiveKey"
       :stage="rockStage"
-      :show-stage-navigation="false"
       @close="handleBackToOverview"
       @action="handlePanelAction"
-      @stage-change="handleRockStageChange"
       @attribute-change="handlePredictionAttributeChange"
       @changes-toggle="handleRockChangesToggle"
       @segment-select="handleRockSegmentSelect"
@@ -268,9 +269,8 @@
 
     <!-- 隧洞围岩各阶段共用同一尺寸的底部信息栏，内容随阶段与当前模型切换。 -->
     <RockWorkspaceFooter
-      v-if="showRockWorkspaceShell"
+      v-if="showRockWorkspaceShell && rockDirectoryNode !== 'research'"
       :stage="rockStage"
-      :directory-node="rockDirectoryNode"
       :active-key="currentActiveKey"
     />
 
@@ -543,11 +543,11 @@ watch(showVolumeOverlay, async visible => {
 });
 
 // ── 总览/场景模式状态 ─────────────────────────────────────
-type RockStage = 'baseline' | 'prediction' | 'correction';
-const rockStage = ref<RockStage>('baseline');
-type RockDirectoryNode = RockStage | 'monitoring';
-const rockDirectoryNode = ref<RockDirectoryNode>('baseline');
+type RockStage = 'baseline' | 'prediction';
+type RockDirectoryNode = 'design' | 'field' | 'research';
+const rockDirectoryNode = ref<RockDirectoryNode>('design');
 const isWorkfaceScene = computed(() => activeScene.value === 'workface');
+const rockStage = computed<RockStage>(() => rockDirectoryNode.value === 'design' ? 'baseline' : 'prediction');
 const showRockWorkspaceShell = computed(() => isWorkfaceScene.value && !showGeophysicalVoxelWorkbench.value && !processingModelKey.value);
 const showPlatformWorkspaceShell = computed(() => ['support', 'dispatch'].includes(activeScene.value ?? ''));
 const showFramedWorkspaceShell = computed(() => showRockWorkspaceShell.value || showPlatformWorkspaceShell.value);
@@ -1058,18 +1058,17 @@ const closeGeophysicalVoxelWorkbench = () => {
   if (currentActiveKey.value === 'geophysical_voxel') currentActiveKey.value = '';
 };
 
-const handleRockStageChange = async (stage: 'baseline' | 'prediction' | 'correction') => {
+const handleRockStageChange = async (stage: RockStage) => {
   const viewer = getViewer();
   if (!viewer) return;
   layerState.showTunnel = true;
   setTunnelGlbVisible(true);
   try {
-    // 设计基准阶段全量加载 17 段精细上色模型；离开设计基准后恢复按距离分段加载。
-    await setDesignRockGradeModelEnabled(stage === 'baseline' || resourceManager.getState('rock.design-grade').references > 0, viewer);
-    if (sceneDisposed) return;
     setGeoModelDifferenceHighlight(false);
     deactivateGeoModel();
     currentActiveKey.value = '';
+    // 设计基准全量着色，其他资料按距离加载隧道。
+    await setDesignRockGradeModelEnabled(stage === 'baseline' || resourceManager.getState('rock.design-grade').references > 0, viewer);
   } catch (error) {
     console.error('[围岩分级] 模型阶段切换失败:', error);
   }
@@ -1077,12 +1076,9 @@ const handleRockStageChange = async (stage: 'baseline' | 'prediction' | 'correct
 
 const selectRockDirectoryNode = (node: RockDirectoryNode) => {
   showGeophysicalVoxelWorkbench.value = false;
+  if (rockDirectoryNode.value === node) return;
   rockDirectoryNode.value = node;
-  if (node === 'monitoring') return;
-  const stage = node;
-  if (rockStage.value === stage) return;
-  rockStage.value = stage;
-  handleRockStageChange(stage);
+  void handleRockStageChange(rockStage.value);
 };
 
 const handleRockChangesToggle = (show: boolean) => {
@@ -1319,7 +1315,7 @@ const handleSelectScene = (key: string) => {
   setTunnelGlbVisible(layerState.showTunnel);
   setWindTunnelTranslucent(false);
 
-  setDesignRockGradeModelEnabled(key === 'workface' || resourceManager.getState('rock.design-grade').references > 0, viewer).catch((error) => {
+  setDesignRockGradeModelEnabled((key === 'workface' && rockStage.value === 'baseline') || resourceManager.getState('rock.design-grade').references > 0, viewer).catch((error) => {
     console.error('[围岩分级] 设计基准模型加载失败:', error);
   });
 
@@ -1576,6 +1572,27 @@ onBeforeUnmount(() => {
   border-top-left-radius: 10px;
   box-shadow: -5px 0 24px rgba(0, 0, 0, .48);
 }
+.rock-research-panel {
+  position: absolute;
+  top: 60px;
+  right: 0;
+  width: var(--rock-right-rail, 380px);
+  z-index: 18;
+  color: #c7d5ea;
+  background: rgba(0, 6, 18, 0.94);
+  border-left: 1px solid rgba(0, 170, 255, 0.2);
+}
+.rock-workspace.rock-research-data .globe-layer,
+.rock-workspace.rock-research-data :deep(#volume-container) {
+  clip-path: inset(60px var(--rock-right-rail) 0 216px round 14px);
+}
+.rock-workspace.rock-research-data .rock-viewport-rim { bottom: 0; }
+.rock-research-panel {
+  bottom: 0;
+  padding: 18px;
+}
+.rock-research-panel h2 { margin: 0 0 12px; font-size: 18px; }
+.rock-research-panel p { margin: 0; color: #a8bed3; font-size: 14px; }
 /* 原先贴底的图例移到三维视窗上缘，避免与统一底栏遮挡。 */
 .rock-workspace :deep(.tsp-legend),
 .rock-workspace :deep(.tem-legend) {
