@@ -21,7 +21,7 @@
           <button class="ah-task" @click="taskFormOpen = !taskFormOpen" title="在对话中通过表单建任务">表单</button>
           <button class="ah-task" @click="openTaskWorkflow" title="查看任务运行记录">记录</button>
           <button class="ah-min" @click="isOpen = false" title="最小化">─</button>
-          <button class="ah-clear" @click="clearHistory" title="清空对话">✕</button>
+          <button class="ah-clear" :disabled="loading || streaming" @click="clearHistory" title="清空对话">✕</button>
         </div>
 
         <!-- 消息列表 -->
@@ -95,8 +95,38 @@
             </div>
           </div>
 
-          <!-- 流式输出中 -->
-          <div v-if="streaming" class="msg-row assistant">
+          <div v-if="loading && (planningAssembly || assemblyActivity || sceneObservation)" class="assembly-progress" aria-label="正在处理施工任务"
+            :data-review-node="assemblyActivity?.reviewTitle" :data-observing-scene="sceneObservation">
+            <div class="assembly-status">
+              <span class="assembly-indicator" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="assembly-phase">{{ assemblyStatus.title }}</span>
+              <button v-if="assemblyActivity" type="button" class="assembly-details-toggle"
+                :aria-expanded="assemblyDetailsOpen" @click="assemblyDetailsOpen = !assemblyDetailsOpen">
+                {{ assemblyDetailsOpen ? '收起步骤' : '查看步骤' }}
+                <span class="assembly-chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="assembly-preview" role="status">
+              <div :key="assemblyStatus.label" class="assembly-current">
+                <span>{{ assemblyStatus.label }}</span>
+                <p v-if="assemblyStatus.reason" class="assembly-detail">{{ assemblyStatus.reason }}</p>
+              </div>
+            </div>
+            <div v-if="assemblyActivity" v-show="assemblyDetailsOpen" class="assembly-expanded">
+              <p v-if="assemblyActivity.reviewDetail" class="assembly-detail">案例流程 · {{ assemblyActivity.reviewDetail }}</p>
+              <p v-else-if="assemblyActivity.mileage" class="assembly-detail">
+                {{ assemblyActivity.mileage }}<template v-if="assemblyActivity.objective"> · {{ assemblyActivity.objective }}</template>
+              </p>
+              <ol v-if="assemblyActivity.steps.length" class="assembly-steps">
+                <li v-for="step in assemblyActivity.steps" :key="step.id" :data-state="step.state" :data-resource="step.resourceId">
+                  <div><strong>{{ step.label }}</strong><span>{{ assemblyStateLabels[step.state] }}</span></div>
+                  <p v-if="step.reason">{{ step.reason }}</p>
+                </li>
+              </ol>
+            </div>
+          </div>
+
+          <div v-else-if="streaming" class="msg-row assistant">
             <div class="msg-avatar">🤖</div>
             <div class="msg-bubble streaming">
               <span v-html="renderMarkdown(streamBuffer)"></span>
@@ -105,13 +135,13 @@
           </div>
 
           <!-- 加载中 -->
-          <div v-if="loading && !streaming" class="msg-row assistant">
+          <div v-else-if="loading" class="msg-row assistant">
             <div class="msg-avatar">🤖</div>
             <div class="msg-bubble loading">
               <span class="dot-pulse"></span><span class="dot-pulse"></span><span class="dot-pulse"></span>
             </div>
           </div>
-          <div v-if="chatTaskStatus?.prepared && chatTaskStatus.status !== 'completed'" class="chat-task-action">
+          <div v-if="!loading && chatTaskStatus?.prepared && chatTaskStatus.status !== 'completed'" class="chat-task-action">
             <span>已校验任务 {{ chatTaskStatus.taskId }} · {{ chatTaskStatus.completed }}/{{ chatTaskStatus.total }}</span>
             <button :disabled="chatTaskBusy || loading" @click="executeFormTask">{{ chatTaskBusy ? '执行中…' : '自主执行剩余步骤' }}</button>
           </div>
@@ -165,6 +195,7 @@ import { dispatchValidatedWorkflow } from './TaskOrchestrator'
 import { routeWorkflowToolCall } from './AgentDispatchIntent'
 import { wantsAssemblyThenVisualReview } from './AgentDispatchIntent'
 import { AGENT_SCENE_RESOURCES } from '@/platform/tasks/samples/SceneExplorationWorkflow'
+import { blastHandoffReviewRequest, geologyReviewRequest } from '@/platform/tasks/ConstructionReview'
 import { modelerSupportCatalog } from '@/modules/support/modeler-resources'
 import { testSupportCatalog, isTestSupportId } from '@/modules/support/test-section-resource'
 import { SUPPORT_STATIONED_LENGTH_M } from '@/modules/support/test-section-layout'
@@ -174,7 +205,8 @@ import { isNativeRockModel, nativeRockCatalog, WORKFACE_SURFACE_ID, WORKFACE_BAC
 import { faceSourceDescription, facePhotoCatalog, isFacePhotoResource } from '@/modules/face-sketch/resources'
 import { useTunnelStore } from '@/stores/tunnelStore'
 import { chainageService } from '@/platform/coordinates/ChainageService'
-import type { Message, ToolUseBlock, AgentContext } from './types'
+import { viewerService } from '@/platform/viewer/ViewerService'
+import type { Message, ToolUseBlock, AgentContext, AssemblyProgress } from './types'
 
 // ── Props ─────────────────────────────────────────────────
 const props = defineProps<{
@@ -188,6 +220,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   sceneOpen: [scene: string]
   taskWorkflowOpen: []
+  assemblyProgress: [active: boolean]
   assemblyChange: [result: { targetMileage: string; taskId: string; taskDescription?:string; resources: Array<{ id: string; label: string }>;
     supportRange?: { start: string; end: string; sections: number; zzVa: number; zPm: number } } | null]
 }>()
@@ -202,6 +235,7 @@ const streaming = ref(false)
 const streamBuffer = ref('')
 const inputText = ref('')
 const toolStatus = ref('')
+const planningAssembly = ref(false)
 const auditWarning = ref('')
 const tunnelStore = useTunnelStore()
 const taskFormOpen = ref(false)
@@ -216,6 +250,7 @@ const taskForm = reactive<{
 const sceneResourceIds: readonly string[] = AGENT_SCENE_RESOURCES
 const sceneResourceLabels: Record<string, string> = {
   'rock.design-grade': '围岩设计分级',
+  'rock.reveal-interpretation': '围岩解释图层 · 示意',
   'rock.geophysical-grade': '物探融合围岩等级 · 示意重定位',
   'rock.tsp-hardness': 'TSP 岩体坚硬度 · 示意锚定',
   'rock.tsp-integrity': 'TSP 岩体完整度 · 示意锚定',
@@ -293,7 +328,65 @@ const workflowToolNames = new Set([
 ])
 const unread     = ref(0)
 let releaseCapabilities: (() => void) | undefined
-const messages   = ref<Message[]>([])
+const assemblyStateLabels = { pending: '待装配', running: '执行中', done: '已完成', stopped: '已停止' }
+type AssemblyActivity = {
+  mileage?: string
+  objective?: string
+  reviewTitle?: string
+  reviewDetail?: string
+  summary?: { title: string; text: string }
+  steps: { id: string; resourceId?: string; label: string; reason?: string; state: keyof typeof assemblyStateLabels }[]
+}
+const assemblyActivity = ref<AssemblyActivity>()
+const assemblyDetailsOpen = ref(false)
+const sceneObservation = ref<string>()
+const sceneObservationMs = 2800
+const assemblyStatus = computed(() => {
+  if (sceneObservation.value) return { title: '观察当前画面', label: sceneObservation.value }
+  const activity = assemblyActivity.value
+  if (planningAssembly.value || !activity) {
+    return { title: '正在思考', label: '正在理解施工任务并选择资源' }
+  }
+  const running = activity.steps.find(step => step.state === 'running')
+  const completed = activity.steps.filter(step => step.state === 'done').at(-1)
+  if (running) return { title: '正在执行', label: running.label, reason: running.reason }
+  if (activity.summary) return { title: activity.summary.title, label: activity.summary.text }
+  if (completed) return { title: '正在执行', label: `${completed.label}已完成`, reason: completed.reason }
+  return { title: '正在复核', label: activity.reviewTitle ?? '正在准备场景', reason: activity.reviewDetail }
+})
+
+async function observeScene(label: string, signal: AbortSignal) {
+  const viewer = viewerService.current
+  if (!viewer || viewer.isDestroyed() || document.hidden || signal.aborted) return
+  sceneObservation.value = label
+  try {
+    await nextTick()
+    if (viewer.isDestroyed() || signal.aborted) return
+    await new Promise<void>(resolve => {
+      let hold: ReturnType<typeof setTimeout> | undefined
+      const scene = viewer.scene
+      const finish = () => {
+        removeRenderListener()
+        clearTimeout(frameTimeout)
+        clearTimeout(hold)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const startHold = () => {
+        removeRenderListener()
+        clearTimeout(frameTimeout)
+        hold = setTimeout(finish, sceneObservationMs)
+      }
+      const removeRenderListener = scene.postRender.addEventListener(startHold)
+      const frameTimeout = setTimeout(startHold, 350)
+      signal.addEventListener('abort', finish, { once: true })
+      scene.requestRender()
+    })
+  } finally {
+    sceneObservation.value = undefined
+  }
+}
+const messages = ref<Message[]>([])
 const msgListEl  = ref<HTMLDivElement | null>(null)
 const inputEl    = ref<HTMLTextAreaElement | null>(null)
 
@@ -310,6 +403,8 @@ const currentScene = computed(() => props.context?.scene || '')
 const placement = computed(() => props.placement ?? 'floating')
 
 const defaultQuickCmds = [
+  blastHandoffReviewRequest,
+  geologyReviewRequest,
   '班前要交底 YK2+244 三台阶开挖与后方初支。请以本次指定的 ZZ-Va 后方 5 米示意段为基础完成装配，先保留三台阶和后方支护的整体位置关系，再切到钢拱架细部，暂避遮住钢架的外壳。最后说明画面能核对哪些布置，哪些仍需对应设计或实测。请直接执行。',
   '准备 YK1+346 的初支交底。先用已有 TSP 坚硬度解释和 ZZ-Va 支护断面建立上下文。我的重点是支护及其邻近围岩，请保留邻近地质参照，让支护轮廓容易区分，并说明当前局部范围还有哪些信息看不到。请装配并完成视觉分析。',
 ]
@@ -406,8 +501,16 @@ const send = async () => {
   streamBuffer.value = ''
 
   let firstChunk = true
-  let assistantMsg = ''
   let canonicalDispatchShown = false
+  let assemblyReply = ''
+  let assemblySucceeded = false
+  let constructionReviewRan = false
+  const closeAssemblyProgress = () => {
+    planningAssembly.value = false
+    assemblyActivity.value = undefined
+    assemblyDetailsOpen.value = false
+    emit('assemblyProgress', false)
+  }
   const combinedTask = wantsAssemblyThenVisualReview(text)
 
   try {
@@ -415,27 +518,64 @@ const send = async () => {
       text,
       props.context || {},
       {
+        onAssemblyPlanning: () => { planningAssembly.value = true },
+        onSceneObservation: observeScene,
         onText: (delta: string) => {
           if (canonicalDispatchShown) return
           if (firstChunk) {
-            loading.value = false
             streaming.value = true
             firstChunk = false
           }
           streamBuffer.value += delta
-          assistantMsg += delta
           scrollToBottom()
         },
         onToolUse: async (tool: ToolUseBlock) => {
           const routed = routeWorkflowToolCall(tool.name, tool.input, text)
-          toolStatus.value = `执行操作：${routed.name}...`
+          const tracksAssembly = ['assemble_scene_at_mileage', 'run_construction_review', 'update_test_support'].includes(routed.name)
+          planningAssembly.value = false
+          toolStatus.value = tracksAssembly ? '' : `执行操作：${routed.name}...`
+          let activity: AssemblyActivity | undefined
+          const onAssemblyProgress = (progress: AssemblyProgress) => {
+            if (!activity) {
+              activity = reactive<AssemblyActivity>({ steps: [] })
+              assemblyActivity.value = activity
+              emit('assemblyProgress', true)
+            }
+            if (progress.phase === 'review') {
+              activity.reviewTitle = progress.title
+              activity.reviewDetail = progress.detail
+            } else if (progress.phase === 'plan') {
+              activity.mileage = progress.mileage
+              if (!activity.reviewTitle) activity.objective = progress.objective
+              activity.summary = { title: '正在校验', text: '核对目标里程、资源组合和依赖' }
+              activity.steps = progress.resources.map(({ resourceId, reason }, index) => ({
+                id: `scene-${index + 1}`, resourceId, label: sceneResourceLabels[resourceId] ?? resourceId, reason, state: 'pending',
+              }))
+            } else {
+              activity.summary = undefined
+              const step = activity.steps.find(item => item.id === progress.stepId)
+              if (step) step.state = progress.phase
+              else activity.steps.push({ id: progress.stepId, label: '统一取景与初始增强', state: progress.phase })
+            }
+            void scrollToBottom()
+          }
           const startedAt = performance.now()
           const result = await executeTool(routed.name, routed.name === 'assemble_scene_at_mileage'
-            ? { ...routed.input, userRequest: routed.input.userRequest ?? text } : routed.name === 'check_scene_assembly' ? { ...routed.input, userRequest: text } : routed.input)
+            ? { ...routed.input, userRequest: routed.input.userRequest ?? text } : routed.name === 'check_scene_assembly' ? { ...routed.input, userRequest: text } : routed.input,
+            tracksAssembly ? { onAssemblyProgress } : undefined)
           toolStatus.value = ''
           let parsed: Record<string, any> = {}
           try { parsed = JSON.parse(result) } catch { /* 文本型模块工具 */ }
+          if (activity) {
+            activity.summary = parsed.ok
+              ? { title: '正在整理结果', text: routed.name === 'run_construction_review' ? '复盘节点已完成' : '场景装配已完成' }
+              : { title: '执行中止', text: parsed.reason || parsed.notice?.message || '场景装配未完成' }
+            for (const step of activity.steps) if (step.state === 'running') step.state = 'stopped'
+            emit('assemblyProgress', false)
+            void scrollToBottom()
+          }
           if (routed.name === 'run_construction_review') {
+            constructionReviewRan = true
             if (parsed.ok && parsed.sceneChanged) emit('assemblyChange', {
               targetMileage: parsed.targetMileage, taskId: parsed.taskId, taskDescription: parsed.taskDescription,
               resources: (parsed.assembledResourceIds as string[]).map(id => ({ id, label: sceneResourceLabels[id] ?? id })),
@@ -479,7 +619,7 @@ const send = async () => {
             canonicalDispatchShown = true
             streaming.value = false
             streamBuffer.value = ''
-            const labels: Record<string, string> = { geographic:'中线与地形', overview: '整体布置', face: '掌子面近景', support: '支护近景', excavation: '三台阶近景', drill: '水平钻布置', blast: '爆破断面', fan: '轴流风机近景' }
+            const labels: Record<string, string> = { geographic:'中线与地形', overview: '整体布置', face: '掌子面近景', support: '支护近景', excavation: '三台阶近景', 'excavation-interior': '洞内朝掌子面', drill: '水平钻布置', blast: '爆破断面', fan: '轴流风机近景' }
             const feedback = parsed.view === 'tunnel-side-section' ? '已开启隧道侧剖，保留对侧洞壁、三台阶和后方支护。'
               : parsed.view === 'restore-tunnel-section' ? '已关闭隧道侧剖，恢复剖切前视图。'
               : `已切换到${labels[parsed.view] || parsed.view}视角，当前装配保持不变。`
@@ -524,9 +664,6 @@ const send = async () => {
             const resources = ids.map(id => (sceneResourceLabels[id] ?? id) + (isTestSupportId(id) ? ` · ${supportLength}米` : '')).join('、')
             const span = parsed.supportSpan
             const design = parsed.blastDesign
-            const selectionText = parsed.ok && Array.isArray(parsed.resourceReasons)
-              ? parsed.resourceReasons.filter((item: any) => ids.includes(item.resourceId) && typeof item.reason === 'string' && item.reason.trim())
-                .map((item: any) => `\n选用${sceneResourceLabels[item.resourceId] ?? item.resourceId}：${item.reason}`).join('') : ''
             const designText = design ? `\n炮孔设计参考：${design.holeCount} 个孔，循环进尺 ${design.advanceM} m；${Object.values(design.categories as Record<string, { label: string; count: number }>).map(category => `${category.label} ${category.count}`).join('、')}。\n来源：${design.source}。${design.limitation}。` : ''
             const supportRange = span && [span.start, span.end, span.sections, span.zzVa, span.zPm].every(Number.isFinite)
               ? { start: chainageService.format(span.start), end: chainageService.format(span.end),
@@ -537,12 +674,18 @@ const send = async () => {
               resources: ids.map(id => ({ id, label: (sceneResourceLabels[id] ?? id) + (isTestSupportId(id) ? ` · ${supportLength}米` : '') })),
               ...(supportRange ? { supportRange } : {}),
             })
-            if (!combinedTask || !parsed.ok || routed.name === 'update_test_support') messages.value.push({ role: 'assistant', content: parsed.ok
+            assemblySucceeded = !!parsed.ok
+            assemblyReply = parsed.ok
               ? `已定位 ${parsed.targetMileage}，主场景装配完成：${resources || '无'}。${supportRange
-                ? `实际范围 ${supportRange.start}—${supportRange.end}，共 ${supportRange.sections} 个断面（ZZ-Va ${supportRange.zzVa}、Z-PM ${supportRange.zPm}）。` : ''}${parsed.lastCompletedStage?.phase === 'constructed-then-enhanced' ? '整体构建后的增强已完成。' : ''}${selectionText}${designText}${sceneSourceNotes(parsed.scenePlans, parsed.lastCompletedStage?.phase === 'constructed-then-enhanced')}`
-              : `场景装配未完成：${parsed.reason || parsed.notice?.message || (result.startsWith('❌') ? result : '请核对里程与资源。')}` })
-            if(parsed.ok&&parsed.displayContinuity)messages.value.push({role:'assistant',content:parsed.displayContinuity.mode==='missing-visible-components'?'新支护类型不包含原先可见的构件，已保留新模型默认显示，避免支护全部不可见。':parsed.displayContinuity.mode==='preserved'?`已承接当前构件显隐设置（${parsed.displayContinuity.preservedComponents.length}类）；可继续让我核对或恢复默认显示。`:'当前模型没有可承接的分组显隐，采用源模型默认显示。'})
-            await scrollToBottom()
+                ? `实际范围 ${supportRange.start}—${supportRange.end}，共 ${supportRange.sections} 个断面（ZZ-Va ${supportRange.zzVa}、Z-PM ${supportRange.zPm}）。` : ''}${designText}${sceneSourceNotes(parsed.scenePlans, parsed.lastCompletedStage?.phase === 'constructed-then-enhanced')}`
+              : `场景装配未完成：${parsed.reason || parsed.notice?.message || (result.startsWith('❌') ? result : '请核对里程与资源。')}`
+            if (parsed.ok && parsed.displayContinuity) {
+              assemblyReply += parsed.displayContinuity.mode === 'missing-visible-components'
+                ? '新型号缺少先前可见的构件，已采用新模型的默认显隐。'
+                : parsed.displayContinuity.mode === 'preserved'
+                  ? `已沿用 ${parsed.displayContinuity.preservedComponents.length} 类构件的显隐设置。`
+                  : '构件采用源模型的默认显隐。'
+            }
           }
           if ((routed.name === 'advance_platform_task' || routed.name === 'orchestrate_platform_task') && Array.isArray(parsed.dispatchTrace)) {
             if (parsed.ok && parsed.status === 'completed') publishAssembledScene(parsed as AgentTaskWorkflowStatus)
@@ -595,10 +738,16 @@ const send = async () => {
           return result
         },
         onComplete: (fullText: string) => {
+          closeAssemblyProgress()
+          loading.value = false
           streaming.value = false
           streamBuffer.value = ''
-          if (!canonicalDispatchShown || combinedTask) messages.value.push({ role: 'assistant', content: fullText })
-          else if (chatTaskStatus.value?.prepared && chatTaskStatus.value.status !== 'completed' && chatTaskStatus.value.status !== 'failed') {
+          if (assemblyReply) {
+            const reply = combinedTask && assemblySucceeded && fullText.trim() ? fullText : assemblyReply
+            messages.value.push({ role: 'assistant', content: reply.replace(/\s*\n\s*/g, ' ') })
+          } else if (!canonicalDispatchShown || combinedTask) {
+            messages.value.push({ role: 'assistant', content: constructionReviewRan ? fullText.replace(/\s*\n\s*/g, ' ') : fullText })
+          } else if (chatTaskStatus.value?.prepared && chatTaskStatus.value.status !== 'completed' && chatTaskStatus.value.status !== 'failed') {
             messages.value.push({ role: 'assistant', content: `智能体本轮已停止。任务 ${chatTaskStatus.value.taskId} 目前完成 ${chatTaskStatus.value.completed}/${chatTaskStatus.value.total} 步，可继续要求它观察并推进。` })
           }
           if (!isOpen.value) unread.value++
@@ -618,6 +767,7 @@ const send = async () => {
     }
   } finally {
     loading.value = false
+    closeAssemblyProgress()
     streaming.value = false
     toolStatus.value = ''
     await scrollToBottom()
@@ -925,6 +1075,93 @@ const renderMarkdown = (text: string): string => {
 }
 
 .cursor-blink { animation: blink 0.8s step-end infinite; color: #00eaff; }
+.assembly-progress {
+  margin: 4px 0 10px 31px;
+  color: #b2c9df;
+  font-size: 12px;
+  line-height: 1.55;
+  .assembly-status { display: flex; align-items: center; gap: 8px; min-height: 24px; color: #d2e7fb; }
+  .assembly-phase { font-weight: 600; }
+  .assembly-detail { margin: 2px 0 0; color: #a4b9cd; }
+}
+.assembly-indicator {
+  display: inline-flex;
+  gap: 3px;
+  color: #8fcce8;
+  i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: dot-bounce 1.25s ease-in-out infinite;
+    &:nth-child(2) { animation-delay: .15s; }
+    &:nth-child(3) { animation-delay: .3s; }
+  }
+}
+.assembly-preview {
+  margin: 3px 0 0 1px;
+  padding: 1px 0 1px 10px;
+  border-left: 2px solid rgba(143, 204, 232, .34);
+}
+.assembly-current {
+  color: #d2e7fb;
+  animation: assembly-status-in .17s ease-out;
+}
+.assembly-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  color: #a4b9cd;
+  font: inherit;
+  cursor: pointer;
+  &:hover, &:focus-visible { color: #e3f4ff; }
+  &[aria-expanded="true"] .assembly-chevron { transform: rotate(225deg); }
+}
+.assembly-chevron {
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.assembly-expanded { margin: 9px 0 0 1px; }
+@keyframes assembly-status-in {
+  from { opacity: .45; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assembly-indicator i, .assembly-current { animation: none; }
+}
+.assembly-steps {
+  margin: 8px 0 0;
+  padding: 0 0 0 13px;
+  list-style: none;
+  border-left: 1px solid rgba(125, 176, 220, .34);
+  li {
+    position: relative;
+    margin: 0 0 8px;
+    &::before {
+      position: absolute;
+      left: -17px;
+      top: 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #839bb3;
+      content: '';
+    }
+    &[data-state="running"]::before { background: #65d7ff; box-shadow: 0 0 7px #65d7ff; }
+    &[data-state="done"]::before { background: #79d8ae; }
+    &[data-state="stopped"]::before { background: #ffae91; }
+    > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+    span { color: #a8c8e5; font-size: 11px; }
+    p { margin: 2px 0 0; color: #b2c9df; }
+  }
+}
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
 .dot-pulse {

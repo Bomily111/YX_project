@@ -1,9 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { routeWorkflowToolCall, wantsTaskExecution, wantsDirectSceneAssembly, wantsBlastLayerControl, mustReviseAssemblyBeforeAdvance, blocksUnrevisedSceneAdvance } from '@/ai-agent/AgentDispatchIntent'
 import { wantsAssemblyThenVisualReview, wantsOverviewThenDetail, wantsTaskCutControl, wantsTaskViewControl } from '@/ai-agent/AgentDispatchIntent'
-import { constructionReviews, resolveConstructionReviewRequest } from '@/platform/tasks/ConstructionReview'
+import { constructionReviews, geologyReviewRequest, resolveConstructionReviewRequest } from '@/platform/tasks/ConstructionReview'
+import { resolveReviewFollowUp } from '@/ai-agent/ConstructionReviewFollowUp'
 
 describe('agent dispatch intent gate', () => {
+  it('routes explicit follow-ups to the active comparison without promoting read-only queries to mutations', () => {
+    const scoped = (kind: keyof typeof constructionReviews, stage: string) =>
+      ({ kind, taskId: 'review-task', stepIndex: constructionReviews[kind].steps.findIndex(step => step.key === stage), references: [] })
+    const reveal = scoped('geology-change', 'reveal')
+    expect(resolveReviewFollowUp('切换到 TEM 视电阻率并定位 YK2+272.5', reveal)).toMatchObject({
+      name: 'review_geology_transect', input: { layer: 'rock.tem-resistivity', station: 2272.5, locate: true },
+    })
+    expect(resolveReviewFollowUp('只读 TEM 电阻率', reveal)).toEqual({ name: 'review_geology_transect', input: {} })
+    expect(resolveReviewFollowUp('剖切 YK2+250 断面附近 12 米，显示 TSP 完整度', reveal)).toMatchObject({
+      name: 'review_geology_transect', input: { layer: 'rock.tsp-integrity', station: 2250, windowM: 12 },
+    })
+    expect(resolveReviewFollowUp('恢复全段显示', reveal)).toMatchObject({ input: { windowM: 0 } })
+    expect(resolveReviewFollowUp('不要切到 TSP 完整度', reveal)).toBeUndefined()
+    expect(resolveReviewFollowUp('查看 TEM 电阻率', { ...reveal, assemblyOnly: true })).toBeUndefined()
+    expect(resolveReviewFollowUp('查看第 240 秒制冷对照', scoped('blast-handoff', 'ventilation'))).toMatchObject({
+      name: 'review_blast_air', input: { mode: 'cooling', seconds: 240 },
+    })
+    expect(resolveReviewFollowUp('切到 260 毫米喷层的中台阶开挖后', scoped('geology-change', 'response'))).toMatchObject({
+      name: 'review_bench_response', input: { phase: 'middle-excavated', scheme: 'va-arch' },
+    })
+  })
+  it('starts the field-language review and offers its separate three-dimensional blast profile', () => {
+    const kind = 'geology-change' as const
+    expect(resolveConstructionReviewRequest(geologyReviewRequest, null)).toMatchObject({ kind, start: true })
+    const { steps } = constructionReviews[kind]
+    const baseline = steps.findIndex(step => step.key === 'baseline')
+    const result = resolveConstructionReviewRequest('回看爆后断面和开挖图', { kind, taskId: 'review', stepIndex: baseline })
+    expect(steps[result!.stepIndex]).toMatchObject({ key: 'opening-profile', ids: ['blast.effect', 'blast.design-data'], view: 'blast' })
+  })
   it('routes face views within geology review and leaves consultation outside the execution route', () => {
     const kind = 'geology-change' as const
     const steps = constructionReviews[kind].steps

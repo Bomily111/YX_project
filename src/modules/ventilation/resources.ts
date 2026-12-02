@@ -83,6 +83,94 @@ type EnhancementDisposer = () => void
 const chartColors = ['#00eaff', '#ff9e52', '#68e09b', '#c58af9', '#ef5350']
 const enhancementDisposers = new Map<string, Set<EnhancementDisposer>>()
 const activeCharts=new Set<{owner:string;title:string;host:HTMLElement;chart:ReturnType<typeof echarts.init>;x:number[];xName:string;yName:string;sourceNote:string;refreshSummary:()=>void}>()
+/** Link the existing CO time plot to the task's discrete simulation snapshots. */
+export function bindCoReviewChart(selectSeconds: (seconds: number) => void) {
+  return bindAirReviewChart('ventilation.co-analysis', 60, selectSeconds)
+}
+function bindAirReviewChart(owner: string, secondsPerUnit: number, selectSeconds: (seconds: number) => void) {
+  const plot = [...activeCharts].find(item => item.owner === owner)
+  if (!plot) throw Error('通风分析图表尚未就绪')
+  const { chart, host } = plot
+  const originalVisibility = host.style.visibility
+  const surface = chart.getZr()
+  const select = (event: { offsetX: number; offsetY: number }) => {
+    const pixel = [event.offsetX, event.offsetY]
+    if (!chart.containPixel({ gridIndex: 0 }, pixel)) return
+    const minutes = chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX)
+    if (typeof minutes === 'number' && Number.isFinite(minutes)) selectSeconds(minutes * secondsPerUnit)
+  }
+  surface.on('click', select)
+  const mark = (seconds?: number, reference?: number) => {
+    if (chart.isDisposed()) return
+    chart.setOption({ series: [{ markLine: {
+      silent: true, symbol: 'none', label: { show: false },
+      lineStyle: { color: '#ffd086', width: 1.5 },
+      data: [
+        ...(seconds === undefined ? [] : [{ xAxis: seconds / secondsPerUnit }]),
+        ...(reference === undefined ? [] : [{ yAxis: reference, lineStyle: { color: '#e8947f' } }]),
+      ],
+    } }] })
+  }
+  return {
+    mark,
+    setSeries(x: number[], series: ChartSeries[], yRange?: readonly [number, number]) {
+      const checked = validateChartSeries(x, series)
+      chart.setOption({ yAxis: yRange ? { min: yRange[0], max: yRange[1] } : undefined, series: checked.series.map(item => ({
+        name: item.name,
+        data: checked.times.map((value, index) => [value, item.values[index]]),
+      })) })
+      plot.refreshSummary()
+    },
+    setVisible(visible: boolean) { host.style.visibility = visible ? originalVisibility : 'hidden' },
+    dispose() {
+      host.style.visibility = originalVisibility
+      if (chart.isDisposed()) return
+      surface.off('click', select)
+      mark()
+    },
+  }
+}
+
+export function openBlastThermalChart(seconds: number[], celsius: number[], selectSeconds: (seconds: number) => void) {
+  const owner = 'ventilation.blast-thermal-review'
+  const remove = createChartOverlay(owner, '右洞出口温度 · 近似热场', seconds,
+    [{ name: '右洞出口', values: celsius, color: '#f2ad65' }], '时间 / s', '温度 / °C',
+    { note: '指数松弛近似结果。制冷站为布置示意，温度曲线沿用独立原工况。' })
+  const binding = bindAirReviewChart(owner, 1, selectSeconds)
+  return { ...binding, dispose() { binding.dispose(); remove() } }
+}
+
+export const COOLING_COMPARISON_CHART = 'ventilation.cooling-comparison'
+export const RETURN_AIR_CHART = 'ventilation.return-air-comparison'
+export function openCoolingComparisonChart(sites: number[], ventilationC: number[], cooledC: number[], selectChainage: (chainage: number) => void) {
+  const series = (base: number[], cooled: number[]) => [
+    { name: '仅通风', values: base, color: '#f4bc75' },
+    { name: '通风加制冷', values: cooled, color: '#52dbeb' },
+  ]
+  const remove = createChartOverlay(COOLING_COMPARISON_CHART, '送风侧沿程平均温度', sites, series(ventilationC, cooledC),
+    'YK / m', '温度 / °C', { note: '一维显热计算示例 · 两工况共用来流、洞壁和时间基准 · 点选曲线联动三维。', yRange: [17, 35] })
+  const binding = bindAirReviewChart(COOLING_COMPARISON_CHART, 1, selectChainage)
+  return {
+    mark: binding.mark,
+    update(base: number[], cooled: number[]) { binding.setSeries(sites, series(base, cooled)) },
+    dispose() { binding.dispose(); remove() },
+  }
+}
+
+export function openReturnAirChart(seconds: number[], names: readonly [string, string], selectTime: (seconds: number) => void) {
+  const series = (base: number[], increased: number[]) => [
+    { name: names[0], values: base, color: '#f4bc75' },
+    { name: names[1], values: increased, color: '#52dbeb' },
+  ]
+  const zeros = seconds.map(() => 0)
+  const remove = createChartOverlay(RETURN_AIR_CHART, '测点浓度历程 · 两种风量', seconds, series(zeros, zeros),
+    '时间 / s', '浓度 / mg·m⁻³', { note: '回风侧一维稀释示例 · 测点和污染物与三维一致。' })
+  const binding = bindAirReviewChart(RETURN_AIR_CHART, 1, selectTime)
+  return { mark: binding.mark,
+    update(base: number[], high: number[], max: number) { binding.setSeries(seconds, series(base, high), [0, max]) },
+    dispose() { binding.dispose(); remove() },
+  }
+}
 export function inspectVentilationCharts(includeSamples=false){
  return [...activeCharts].map(item=>{
    const option=item.chart.getOption() as any,selected=option.legend?.[0]?.selected??{}
@@ -147,7 +235,7 @@ function createChartOverlay(
   series: ChartSeries[],
   xName: string,
   yName: string,
-  options:{note?:string;selected?:string[]}={},
+  options:{note?:string;selected?:string[];yRange?:readonly [number,number]}={},
 ) {
   const checked=validateChartSeries(x,series)
   x=checked.times;series=checked.series
@@ -210,6 +298,7 @@ function createChartOverlay(
       },
       yAxis: {
         type: 'value', name: yName,nameLocation:'middle',nameGap:48,nameRotate:90,
+        min: options.yRange?.[0], max: options.yRange?.[1],
         nameTextStyle: { color: '#b6d0df' }, axisLabel: { color: '#9bb6c7',fontSize:11 },
         axisLine: { lineStyle: { color: '#29445a' } }, splitLine: { lineStyle: { color: '#162a3a' } },
       },

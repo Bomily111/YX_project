@@ -1,9 +1,9 @@
 import * as C from 'cesium'
 import profile from '@/modules/face-sketch/tunnel-normal-sections.json'
-import cavityProfile from '@/modules/rock/three-bench-cavity.json'
 import { chainageService } from '@/platform/coordinates/ChainageService'
 import { taskCameraSelection } from './TaskCameraView'
 import { hasTaskTunnelSection } from './TaskTunnelSection'
+import { excavationCavityOutline, excavationSectionPoint } from './ExcavationSectionFrame'
 
 const rockHalfWidthM = 34
 const rockHeightAboveCenterM = 50
@@ -11,14 +11,12 @@ const rockDepthBelowCenterM = 9
 const continuationM = 48
 const sectionCenterHeight = 1.5
 type Section = typeof profile.sections[number]
-const sourceOutline = profile.sections[0].outline
-const sourceWidth = Math.max(...sourceOutline.map(([x])=>Math.abs(x)))
-const sourceCrown = Math.max(...sourceOutline.map(([,h])=>h))
-const sourceFloor = Math.min(...sourceOutline.map(([,h])=>h))
-const commonOutline = sourceOutline.map(([x,h])=>[
-  x*cavityProfile.halfWidthM/sourceWidth,
-  h*(h<0 ? cavityProfile.floorM/sourceFloor : cavityProfile.crownM/sourceCrown),
-])
+const suspended = new WeakSet<C.Viewer>()
+
+export function suspendExcavationRockCutaway(viewer: C.Viewer) {
+  suspended.add(viewer)
+  return () => suspended.delete(viewer)
+}
 
 // Split at the exact corners of the block so the exterior has flat faces.
 const angleBreaks = [
@@ -48,23 +46,16 @@ function outlineDistance(outline: Section['outline'], x: number, y: number, heig
   return distance
 }
 
-function sectionPoint(section:Section, width:number, height:number) {
-  const {center,lateral,up} = section.frame
-  const origin = profile.sourceGltfOrigin
-  const point = center.map((value,i)=>value+lateral[i]*width+up[i]*height)
-  return new C.Cartesian3(point[2]-origin[2],point[1]-origin[1],origin[0]-point[0])
-}
-
 function sectionRings(section: Section, side: number) {
   const inside:C.Cartesian3[] = [], outside:C.Cartesian3[] = []
   for (const angle of angles) {
     const x = Math.abs(angle)===Math.PI/2 ? 0 : side*Math.cos(angle)
     const y = Math.sin(angle)
-    const radius = outlineDistance(commonOutline,x,y,sectionCenterHeight)
+    const radius = outlineDistance(excavationCavityOutline,x,y,sectionCenterHeight)
     const verticalExtent = y<0 ? rockDepthBelowCenterM : rockHeightAboveCenterM
     const block = Math.min(rockHalfWidthM/Math.abs(x),verticalExtent/Math.abs(y))
-    inside.push(sectionPoint(section,x*radius,sectionCenterHeight+y*radius))
-    outside.push(sectionPoint(section,x*block,sectionCenterHeight+y*block))
+    inside.push(excavationSectionPoint(section,x*radius,sectionCenterHeight+y*radius))
+    outside.push(excavationSectionPoint(section,x*block,sectionCenterHeight+y*block))
   }
   return {inside,outside}
 }
@@ -209,10 +200,10 @@ export function installExcavationRockCutaway(viewer:C.Viewer, excavation:C.Model
       const nextSide = Math.abs(eye.x)<2 ? farSide : eye.x>0 ? 0 : 1
       farSide = nextSide
       const selection = taskCameraSelection.value
-      const visible = excavation.show && C.Cartesian3.magnitudeSquared(eye)<150**2 &&
+      const visible = !suspended.has(viewer) && excavation.show && C.Cartesian3.magnitudeSquared(eye)<150**2 &&
         selection!=='geographic' && selection!=='support' && !hasTaskTunnelSection(viewer)
       primitives.show = visible
-      if (visible) for (let i=0;i<primitives.length;i++) primitives.get(i).show = i===farSide
+      if (visible) for (let i=0;i<primitives.length;i++) primitives.get(i).show = selection==='excavation-interior' || i===farSide
     }
     update()
     const stop = viewer.scene.preUpdate.addEventListener(update)

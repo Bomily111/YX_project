@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chromium } from 'playwright-core'
+
+const base = new URL(process.env.BROWSER_APP_URL ?? 'http://127.0.0.1:5218')
+const ablation = process.env.ACCEPTANCE_TRANSECT_ABLATION === '1'
+if (ablation) base.searchParams.set('taskControls', 'manual')
+const output = process.env.ACCEPTANCE_OUTPUT_DIR ?? 'docs/verification/2026-12-02-geology-transect'
+await mkdir(output, { recursive: true })
+const report = { passed: false, errors: [], checks: {} }
+const browser = await chromium.launch({
+  executablePath: process.env.EDGE_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  args: ['--enable-webgl', '--use-gl=angle', '--use-angle=d3d11'],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  page.on('pageerror', error => report.errors.push(error.message))
+  await page.goto(base.toString(), { waitUntil: 'domcontentloaded' })
+  await page.locator('.agent-fab').click()
+  const panel = page.getByTestId('geology-transect')
+  const input = page.locator('.agent-input')
+  const assistants = page.locator('.agent-messages .msg-row.assistant .msg-block .msg-bubble')
+  const send = async text => {
+    const count = await assistants.count()
+    await input.fill(text)
+    await input.press('Enter')
+    await assistants.nth(count).waitFor({ timeout: 120000 })
+    await page.waitForFunction(index => !!document.querySelectorAll('.agent-messages .msg-row.assistant .msg-block .msg-bubble')[index]?.textContent?.trim(), count)
+  }
+  const call = (name, input = {}) => page.evaluate(async ({ name, input }) => {
+    const { executeTool } = await import('/src/ai-agent/ToolRegistry.ts')
+    const output = await executeTool(name, input)
+    return output.startsWith('{') ? JSON.parse(output) : { error: output }
+  }, { name, input })
+  const scene = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { getTaskVolumeKey, getTaskVolumeDomain } = await import('/src/platform/tasks/TaskVolumeCut.ts')
+    const { getActiveThreeBenchModel } = await import('/src/modules/rock/three-bench-resource.ts')
+    const { getTestSectionSupportModels } = await import('/src/modules/support/test-section-resource.ts')
+    const view = viewerService.require()
+    const marker = view.entities.getById('review-geology-station')
+    const camera = [view.camera.positionWC, view.camera.directionWC].flatMap(p => [p.x, p.y, p.z])
+    const bench = getActiveThreeBenchModel()
+    if (!window.initialBench) window.initialBench = bench
+    const models = view.scene.primitives
+    const mesh = Array.from({ length: models.length }, (_, index) => models.get(index))
+      .filter(model => model instanceof window.Cesium.Model && model.resource?.url?.includes('anomaly_k570_4x.glb')).length
+    return { layerKey: getTaskVolumeKey(), dimensions: getTaskVolumeDomain()?.dimensionsM, camera, mesh,
+      stationLabel: marker?.label.text.getValue(), markerPoints: marker?.polyline.positions.getValue().length,
+      sameBench: bench === window.initialBench, support: getTestSectionSupportModels().length }
+  })
+
+  await send('仅启动。请做 YK2+244 地质揭示后的开挖与支护变更复核。')
+  await send('查看揭示与影响范围')
+  await panel.waitFor()
+  const initial = await call('review_geology_transect')
+  assert(initial.ok, JSON.stringify(initial))
+  assert.equal(initial.station, 2250)
+  assert.equal(initial.designGrade, 'IV')
+  assert.equal(initial.fusedGrade, 'IV')
+  assert(initial.temCovered)
+  assert.equal(initial.faces.length, 3)
+  assert(initial.range.start < 2244 && initial.range.end === 2344)
+  const before = await scene()
+  assert.equal(before.layerKey, 'tsp_integrity')
+  assert.equal(before.stationLabel, 'YK2+250 观察断面')
+  assert.equal(before.markerPoints, 5)
+  assert(before.support > 0)
+  await panel.getByRole('button', { name: '断面附近' }).click()
+  const slicedTsp = await call('review_geology_transect')
+  assert.equal(slicedTsp.slice.requestedLengthM, 6)
+  assert(Math.abs(slicedTsp.slice.renderedLengthM - 6) < 1e-6, JSON.stringify(slicedTsp.slice))
+  const tspWindow = await scene()
+  assert.equal(tspWindow.dimensions[0], before.dimensions[0])
+  assert.equal(tspWindow.dimensions[2], before.dimensions[2])
+  assert(Math.abs(tspWindow.dimensions[1] - 6) < 1e-6, JSON.stringify(tspWindow.dimensions))
+  const outOfCoverage = await call('review_geology_transect', { layer: 'rock.tem-resistivity', station: 2336 })
+  assert(outOfCoverage.ok)
+  assert.equal(outOfCoverage.layer.covered, false)
+  assert.match(outOfCoverage.slice.issue, /没有可剖切/)
+  assert.equal(outOfCoverage.fusedGrade, undefined)
+  const after = await scene()
+  assert.equal(after.layerKey, 'tem')
+  assert(after.camera.every((value, index) => Math.abs(value - before.camera[index]) < 1e-7))
+  assert(after.sameBench)
+  assert.deepEqual(after.support, before.support)
+  assert.equal(after.stationLabel, 'YK2+336 观察断面')
+  assert.notDeepEqual(after.dimensions, before.dimensions)
+  await panel.getByText(/当前断面在 TEM 视电阻率/).waitFor()
+  await panel.getByRole('button', { name: '中台阶', exact: true }).click()
+  const slicedTem = await call('review_geology_transect')
+  assert.equal(slicedTem.station, 2250)
+  assert(Math.abs(slicedTem.slice.renderedLengthM - 6) < 1e-6, JSON.stringify(slicedTem.slice))
+  const temWindow = await scene()
+  assert(Math.abs(temWindow.dimensions[0] - 6) < 1e-6, JSON.stringify(temWindow.dimensions))
+  assert.deepEqual(temWindow.dimensions.slice(1), after.dimensions.slice(1))
+  await panel.getByRole('button', { name: '定位断面' }).click()
+  assert.notDeepEqual((await scene()).camera, before.camera)
+  await page.screenshot({ path: output + '/tem-at-middle-bench.png' })
+  await panel.getByRole('button', { name: '断面附近' }).click()
+  assert.deepEqual((await scene()).dimensions, after.dimensions)
+  report.checks.sectionWindow = { tspWidthM: tspWindow.dimensions[1], temWidthM: temWindow.dimensions[0],
+    restoredFullVolume: true, handlesUncoveredStation: true }
+  const upperPin = await page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const v = viewerService.require()
+    const pin = v.entities.getById('review-geology-face-2')
+    const projected = window.Cesium.SceneTransforms.worldToWindowCoordinates(v.scene, pin.position.getValue(v.clock.currentTime))
+    const box = v.canvas.getBoundingClientRect()
+    return { x: box.left + projected.x, y: box.top + projected.y }
+  })
+  await page.mouse.click(upperPin.x, upperPin.y)
+  await page.waitForFunction(() => document.querySelector('[aria-label="观察断面里程"]')?.value === '2256')
+  assert.equal((await call('review_geology_transect')).station, 2256)
+
+  const layerSelect = panel.getByRole('combobox', { name: '三维围岩图层' })
+  await layerSelect.selectOption('rock.tsp-anomaly')
+  await page.waitForFunction(() => !document.querySelector('[aria-label="三维围岩图层"]')?.disabled)
+  const anomaly = await call('review_geology_transect', { station: 2272 })
+  assert.equal(anomaly.layer.id, 'rock.tsp-anomaly')
+  assert(anomaly.anomalies.some(span => span.label.includes('TSP-A01')))
+  assert.equal((await scene()).stationLabel, 'YK2+272 观察断面')
+  await page.screenshot({ path: output + '/tsp-anomaly.png' })
+  await send('切换到 TEM 视电阻率并定位 YK2+250')
+  assert.match(await assistants.last().innerText(), /YK2\+250.*TEM 视电阻率/)
+  assert.equal((await call('review_geology_transect')).taskId, initial.taskId)
+
+  const fused = await call('review_geology_transect', { layer: 'rock.geophysical-grade', station: 2300 })
+  assert.equal(fused.fusedGrade, 'III')
+  assert(fused.layer.covered)
+  assert.equal((await scene()).layerKey, 'geophysical_grade')
+  const mesh = await call('review_geology_transect', { layer: 'rock.tem-anomaly-model' })
+  assert(mesh.ok)
+  assert.equal(mesh.layer.range, undefined)
+  assert.equal((await scene()).layerKey, null)
+  await page.getByText(/异常体网格为示意布置/).waitFor()
+  const restoredVolume = await call('review_geology_transect', { layer: 'rock.tsp-anomaly' })
+  assert(restoredVolume.ok)
+
+  await page.route('**/data/tsp_actual/hardness.json', route => route.fulfill({ status: 404 }))
+  const failed = await call('review_geology_transect', { layer: 'rock.tsp-hardness' })
+  assert.match(failed.error, /不可用/)
+  assert.equal((await scene()).layerKey, 'tsp_anomaly')
+  assert.equal((await call('review_geology_transect', { station: 2400 })).error.includes('超出'), true)
+  await send('查看爆后断面和开挖图')
+  assert.equal(await panel.count(), 0)
+  const released = await scene()
+  assert.equal(released.layerKey, null)
+  assert.equal(released.stationLabel, undefined)
+  const calculated = JSON.parse(await readFile('public/data/rock/yk2250-bench-response.json', 'utf8'))
+  await send('请做 YK2+244 地质揭示后的开挖与支护变更复核，比较施工步的拱脚应力和拱顶沉降。')
+  const responsePanel = page.getByTestId('bench-response')
+  await responsePanel.waitFor()
+  assert.match(await assistants.last().innerText(), /2\.79 增至 3\.03 mm/)
+  const last = await call('review_bench_response')
+  assert.equal(last.phase, 'middle-excavated')
+  assert.equal(last.station, 2250)
+  assert.equal(last.observation.crownSettlementMm, calculated.schemes[0].stages[1].crownSettlementMm)
+  assert.deepEqual(last.stressRangeMPa, calculated.stressRangeMPa)
+  assert(last.schematicSupport.middle)
+  const responsePrimitives = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const v = viewerService.require()
+    const scene = v.scene.primitives
+    const primitives = Array.from({ length: scene.length }, (_, i) => scene.get(i))
+    const labels = v.entities.values.filter(entity => (entity.label?.text?.getValue() ?? '').includes('建议')).length
+    return { total: primitives.length, shown: primitives.filter(p => p.show !== false).length, labels }
+  })
+  await responsePanel.getByRole('button', { name: '看断面', exact: true }).click()
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: output + '/response-middle-cross-section.png' })
+  const stateB = await responsePrimitives()
+  await responsePanel.getByRole('button', { name: '上台阶初支后', exact: true }).click()
+  const first = await call('review_bench_response')
+  assert.equal(first.phase, 'upper-support')
+  assert.equal(first.observation.crownSettlementMm, calculated.schemes[0].stages[0].crownSettlementMm)
+  assert.deepEqual(first.stressRangeMPa, last.stressRangeMPa)
+  assert.equal(first.schematicSupport.middle, undefined)
+  assert.equal((await responsePrimitives()).shown, stateB.shown - 1)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: output + '/response-upper-cross-section.png' })
+  const sameSectionCamera = (await scene()).camera
+  await responsePanel.getByRole('combobox', { name: '拱部喷层厚度' }).selectOption('va-arch')
+  const thinOrThick = await call('review_bench_response', { phase: 'middle-excavated' })
+  assert.equal(thinOrThick.scheme.thicknessMm, 260)
+  assert.equal(thinOrThick.observation.crownSettlementMm, calculated.schemes[1].stages[1].crownSettlementMm)
+  assert.deepEqual(thinOrThick.stressRangeMPa, last.stressRangeMPa)
+  assert((await scene()).camera.every((value, index) => Math.abs(value - sameSectionCamera[index]) < 1e-7))
+  await call('review_bench_response', { phase: 'middle-excavated', stressVisible: false, locate: 'longitudinal' })
+  assert.equal((await call('review_bench_response')).stressVisible, false)
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: output + '/response-partial-support.png' })
+  await send('复核原支护版本')
+  assert.equal(await responsePanel.count(), 0)
+  assert.match((await call('review_bench_response')).error, /先进入/)
+  if (ablation) {
+    await send('仅装配整段复盘。地质揭示后的开挖与支护变更复核。')
+    await send('下一步')
+    await send('增强当前复盘')
+    await panel.waitFor()
+    const linked = await scene()
+    await send('关闭复盘里程联动')
+    await panel.getByRole('button', { name: '上台阶', exact: true }).click()
+    const detached = await scene()
+    assert.equal((await call('review_geology_transect')).station, 2256)
+    assert.equal(detached.stationLabel, linked.stationLabel)
+    assert(detached.camera.every((value, index) => Math.abs(value - linked.camera[index]) < 1e-7))
+    await send('开启复盘里程联动')
+    assert.equal((await scene()).stationLabel, 'YK2+256 观察断面')
+    report.ablation = { linked, detached, restoredMarker: 'YK2+256 观察断面' }
+    await send('恢复复盘装配表达')
+    assert.equal(await panel.count(), 0)
+    assert.equal((await scene()).stationLabel, undefined)
+  }
+  assert.deepEqual(report.errors, [])
+  Object.assign(report.checks, { initial, before, outOfCoverage, after, anomaly, fused, mesh, released,
+    response: { first, last, alternateThickness: thinOrThick, stateB } })
+  report.passed = true
+} catch (error) {
+  report.failure = String(error)
+  throw error
+} finally {
+  await writeFile(output + '/report.json', JSON.stringify(report, null, 2))
+  await browser.close()
+}

@@ -12,6 +12,16 @@
       "digest": "dfdd6b859698a8398bf2cc34b56b7d94758df7e8d24a4c9b855628486cc94771"
     },
     {
+      "path": "/data/geophysical_grade/metadata.json",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "51a6dbf3831a0cf208e4de157b55bd49b58810ed02ff9e5fff5fddb8ddc9c27b"
+    },
+    {
+      "path": "/data/tsp_actual/tsp_feature_layer.json",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "5e8fa7d7cecc1e5282af7db09c8ae6f1cdf21831568f12f15ed288d1bf7a2867"
+    },
+    {
       "path": "/data/tsp_actual/hardness.json",
       "algorithm": "sha256-bytes-v1",
       "digest": "a5690b2f9f9489960ce22b76de470263c9658aa20c7c259f0948acc6b2702369"
@@ -287,6 +297,11 @@
       "digest": "19b54672f15ebf38b117e673ad8b8bbd0b913f2240d99783d5f55021b5cfed37"
     },
     {
+      "path": "/data/rock/yk2250-bench-response.json",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "bc94c07c87f4cc10b5d54843727a9fa8dac84cbd7ba5bcc023498735b7ff9615"
+    },
+    {
       "path": "/data/blast/blast-design.json",
       "algorithm": "sha256-bytes-v1",
       "digest": "dd97f5c2f40efe7874071d39f0b2b323c4db61351892f5db743f67063a42fa74"
@@ -460,6 +475,16 @@
       "path": "/data/ventilation/transient_thermal_monitors.json",
       "algorithm": "sha256-bytes-v1",
       "digest": "475495b2d15fd1365cb70354716c5ead1ceddaa65299e746215dfbd7c0cf1167"
+    },
+    {
+      "path": "/data/ventilation/yk4000-cooling-comparison.json",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "9d38afeccc8c620d82b396a720235e7ac245312ca6ed140755f360eee55fd4a8"
+    },
+    {
+      "path": "/data/ventilation/yk4000-return-air-comparison.json",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "fb183bdbf9836eddb266723b6191816b0c9314efb0747fe3196c358bea92a20b"
     },
     {
       "path": "/data/ventilation/cfd_transient_t0s.json",

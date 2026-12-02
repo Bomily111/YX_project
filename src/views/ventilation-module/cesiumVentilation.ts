@@ -254,8 +254,15 @@ export function recolorSteady(cells: CfdData, mode: ColorMode) {
 
 export function updateThermalPoints(viewer: Cesium.Viewer, data: CfdData, tunnel: 'both' | 'right' = 'both') {
   if (layers.points) viewer.scene.primitives.remove(layers.points)
-  const mapper = createMapper(data, captureVentilationFrame().toWorld)
-  const points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection())
+  const points = viewer.scene.primitives.add(createThermalPoints(data, tunnel))
+  layers.points = points
+  viewer.scene.requestRender()
+  return points
+}
+
+export function createThermalPoints(data: CfdData, tunnel: 'both' | 'right', frame = captureVentilationFrame()) {
+  const mapper = createMapper(data, frame.toWorld)
+  const points = new Cesium.PointPrimitiveCollection()
   for (let i = 0; i < data.x.length; i++) {
     if (tunnel === 'right' && data.x[i] <= (data.meta.x_gap ?? 20)) continue
     points.add({
@@ -266,8 +273,6 @@ export function updateThermalPoints(viewer: Cesium.Viewer, data: CfdData, tunnel
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
     })
   }
-  layers.points = points
-  viewer.scene.requestRender()
   return points
 }
 

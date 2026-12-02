@@ -22,6 +22,8 @@ export const testSupportCatalog = modelerSupportCatalog.map(asset => ({ ...asset
 export const isTestSupportId = (id: string) => testSupportCatalog.some(asset => asset.id === id)
 const activeModels = new Map<string, C.Model[]>()
 const activeSummaries = new Map<string, any>()
+const activeStationedBytes = new Map<string, ArrayBuffer>()
+export const getActiveStationedSupportBytes = (id: string) => activeStationedBytes.get(id)
 export const getTestSectionSupportSummaries = (ids?:readonly string[]) => [...activeSummaries].filter(([id])=>!ids||ids.includes(id)).map(([id,value])=>({id,...value}))
 export const getTestSectionSupportModels = (ids?: readonly string[]) => [...activeModels].filter(([id]) => !ids || ids.includes(id)).flatMap(([, models]) => models)
 export function getTestSupportComponentSphere(id:string,component:string):C.BoundingSphere|undefined {
@@ -32,6 +34,10 @@ export function getTestSupportComponentSphere(id:string,component:string):C.Boun
  return C.BoundingSphere.fromPoints(points)
 }
 export const getTestSectionSupport = () => getTestSectionSupportModels()[0]
+const isSecondarySupport = (component: string) => component.startsWith('secondary_')
+function defaultGroupVisibility(group: { component: string; visible: boolean }, initialSupportStage: boolean) {
+  return group.visible && !(initialSupportStage && isSecondarySupport(group.component))
+}
 export function getTaskSupportLayers(ids: readonly string[]) {
   return getTestSectionSupportSummaries(ids).flatMap(summary => {
     const models=activeModels.get(summary.id)
@@ -51,6 +57,7 @@ export function getCurrentSupportReport(ids:readonly string[]){
   const models=activeModels.get(summary.id)
   if(!models?.length||models.some(model=>!model.ready))throw Error('当前支护尚未就绪或已释放')
   return {resourceId:summary.id,type:summary.supportType,lengthM:summary.lengthM,layout:summary.layout,note:summary.note,
+   displayStage:summary.initialSupportStage?'initial-support':'source-unit',
    reviewEvidence:supportReviewEvidence(supportLongitudinalRows([summary])),
    shellJointDiagnostics:summary.shellJoints??null,
    sourceStatus:summary.sourceStatus??null,
@@ -71,7 +78,7 @@ export function setTaskSupportLayer(id:string,component:string,visible:boolean|'
   const groups=summary.groups.filter((group:any)=>group.component===component)
   const nodes=models.flatMap(model=>groups.map((group:any)=>model.getNode(group.name)))
   if(!groups.length||nodes.some((node:any)=>!node))throw new Error('当前模型没有该支护构件')
-  nodes.forEach((node:any,index:number)=>{node.show=visible==='default'?groups[index%groups.length].visible:visible})
+  nodes.forEach((node:any,index:number)=>{node.show=visible==='default'?defaultGroupVisibility(groups[index%groups.length], summary.initialSupportStage):visible})
   supportLayerRevision.value++
   viewerService.current?.scene.requestRender()
 }
@@ -138,6 +145,18 @@ export function existingSupportPlacement(offset: number, designElevationY = -2.1
 }
 export const testSectionSupportResources: SceneResource[] = testSupportCatalog.map(asset => {
  let models: C.Model[] = [], viewer: C.Viewer | undefined, offsets = supportOffsets(), paths:string[]=[],summary:any
+ const applyStage = (initialSupport: boolean) => {
+   if (!summary) return
+   const initialSupportStage = initialSupport && asset.type !== 'Z-PM'
+   if (summary.initialSupportStage === initialSupportStage) return
+   summary.initialSupportStage = initialSupportStage
+   for (const group of summary.groups) {
+     if (!isSecondarySupport(group.component)) continue
+     for (const model of models) model.getNode(group.name)!.show = defaultGroupVisibility(group, initialSupportStage)
+   }
+   supportLayerRevision.value++
+   viewer?.scene.requestRender()
+ }
  const resource: SceneResource = {
   id: asset.id, module: 'support', type: 'existing-support-template-array',
   chainageRange: { start: 2244, end: 2244 }, dependencies: ['common.tunnel'],
@@ -200,9 +219,12 @@ export const testSectionSupportResources: SceneResource[] = testSupportCatalog.m
           : '直接装配支护版块原始1米GLB单元；单元间隔来自本次放置，构件间距与工程接缝待核查。',
       }
       activeSummaries.set(asset.id,summary)
+      applyStage(context.task?.initialSupportStage === true)
+      if (stationed) activeStationedBytes.set(asset.id, stationed.bytes.buffer)
     } catch (error) { await resource.unload(); throw error }
   },
-  async unload() { if (viewer && !viewer.isDestroyed()) for (const model of models) viewer.scene.primitives.remove(model); activeModels.delete(asset.id);activeSummaries.delete(asset.id); models = []; viewer = undefined;paths=[];summary=undefined },
+  async update(task) { applyStage(task.initialSupportStage === true) },
+  async unload() { if (viewer && !viewer.isDestroyed()) for (const model of models) viewer.scene.primitives.remove(model); activeModels.delete(asset.id);activeSummaries.delete(asset.id);activeStationedBytes.delete(asset.id); models = []; viewer = undefined;paths=[];summary=undefined },
   getActiveAssetPaths: () => models.length ? paths : [],
   getEnhanceTargets: () => models.map((model,index) => ({ id: `${asset.id}.${index}`, type: 'support-segment', object: model,
     metadata: { ...summary, source: paths, supportType: asset.type, originalGeometry: true, generatedGeometry: false, sourceGeometryReused:true,

@@ -1,8 +1,9 @@
 import * as Cesium from 'cesium'
+import { shallowRef } from 'vue'
 import {sourceInterpretationLegend} from './interpretation-legend'
 import { facePhotoResources } from '@/modules/face-sketch/resources'
 import { threeBenchResource } from './three-bench-resource'
-import { nativeRockResources } from './native-model-resources'
+import { createNativeRockResource, nativeRockCatalog, nativeRockResources } from './native-model-resources'
 import { gprResources } from './gpr-resources'
 import { advanceDrillResource } from './drill-resource'
 import { chainageService } from '@/platform/coordinates/ChainageService'
@@ -11,7 +12,7 @@ import type { TaskContext } from '@/platform/context/TaskContext'
 import type { SceneModuleManifest } from '@/platform/modules/types'
 import { moduleRegistry } from '@/platform/modules/ModuleRegistry'
 import { registerCommonResources } from '@/platform/resources/common'
-import type { ChainageRange, SceneResource } from '@/platform/resources/types'
+import type { ChainageRange, ResourceLoadContext, SceneResource } from '@/platform/resources/types'
 import {
   getDesignRockGradeSegments,
   getDesignRockGradeLabel,
@@ -20,7 +21,7 @@ import {
   setDesignRockGradeModelEnabled,
   waitForTunnelGlbSegment,
 } from '@/utils/Common/DrawLine'
-import { activateGeoModel, deactivateGeoModel, getActiveGeoModelKey, waitForGeoModelReady } from '@/utils/Common/GeoModelController'
+import { activateGeoModel, deactivateGeoModel, getActiveGeoModelKey, getActiveGeoVolumeLoad, waitForGeoModelReady } from '@/utils/Common/GeoModelController'
 
 let rockViewer: Cesium.Viewer | undefined
 let selectedSegmentIndex: number | undefined
@@ -185,7 +186,10 @@ const activeTspLegends=new Map<string,ReturnType<typeof sourceInterpretationLege
 export const getActiveTspLegend=(key:string)=>activeTspLegends.get(key)
 
 /** These legacy ShareVolume layers are mutually exclusive and anchored to the YK2+244 demo scene. */
-export const rockInterpretationResources: SceneResource[] = interpretedRockLayers.map(layer => ({
+function rockInterpretation(layer: typeof interpretedRockLayers[number], ownsPrevious?: () => boolean): SceneResource {
+  let load: ReturnType<typeof getActiveGeoVolumeLoad>
+  const ownsVolume = () => !!load && getActiveGeoVolumeLoad() === load
+  return {
   id: layer.id, module: 'rock', type: layer.type,
   chainageRange: layer.range, processes: ['scene-exploration'], states: ['preview'],
   estimatedMemoryMb: 80, lifetime: 'task',
@@ -199,25 +203,29 @@ export const rockInterpretationResources: SceneResource[] = interpretedRockLayer
       const [metadata,config]=await Promise.all(responses.map(r=>r.json()))
       activeTspLegends.set(layer.key,sourceInterpretationLegend(layer.id.replace('rock.tsp-',''),metadata,config))
     }
-    if(layer.id==='rock.tem-resistivity'){
+    if(layer.id==='rock.tem-resistivity' || layer.id==='rock.tem-resistivity-absolute'){
       const metadata=await fetch('/data/geophysical_tem/metadata.json',{signal:context.signal})
       if(!metadata.ok)throw Error('TEM色标元数据不可用')
       const resistivity=(await metadata.json()).resistivity,range=resistivity?.displayRange
       if(!Array.isArray(range)||range.length!==2||!range.every(Number.isFinite)||range[0]>=range[1]||resistivity.unit!=='Ω·m')throw Error('TEM色标范围或单位缺失')
-      activeTemLegend={range:[...range],unit:resistivity.unit,stretch:String(resistivity.displayStretch??'显示范围')}
+      activeTemLegend={range:[...(layer.id==='rock.tem-resistivity-absolute' ? resistivity.valueRange : range)],
+        unit:resistivity.unit,stretch:layer.id==='rock.tem-resistivity-absolute' ? '原值范围' : String(resistivity.displayStretch??'显示范围')}
     }
+    if (context.signal?.aborted || (ownsPrevious && !ownsPrevious())) throw new DOMException('围岩图层已切换或退出', 'AbortError')
     const previousKey = getActiveGeoModelKey()
     try {
       const target = context.task?.chainageRange.start
       const demoTransform = target !== undefined && (target < layer.range.start || target > layer.range.end)
         ? demoReanchorTransform(2244, target) : undefined
       activateGeoModel(layer.key, context.viewer, undefined, demoTransform, !context.deferPresentation,layer.asset)
+      load = getActiveGeoVolumeLoad()
       await waitForGeoModelReady(layer.key)
+      if (!ownsVolume() || context.signal?.aborted) throw new DOMException('围岩图层已切换或退出', 'AbortError')
     } catch (error) {
       activeTspLegends.delete(layer.key)
       if(layer.id==='rock.tem-resistivity')activeTemLegend=undefined
-      if (getActiveGeoModelKey() === layer.key) {
-        if (previousKey && previousKey !== layer.key) activateGeoModel(previousKey, context.viewer)
+      if (ownsVolume()) {
+        if (!ownsPrevious && previousKey && previousKey !== layer.key) activateGeoModel(previousKey, context.viewer)
         else deactivateGeoModel(context.viewer)
       }
       throw error
@@ -225,14 +233,85 @@ export const rockInterpretationResources: SceneResource[] = interpretedRockLayer
     context.reportProgress?.(1, `${layer.type} 已显示`)
   },
   async unload() {
-    activeTspLegends.delete(layer.key)
-    if(layer.id==='rock.tem-resistivity')activeTemLegend=undefined
-    if (getActiveGeoModelKey() === layer.key) deactivateGeoModel()
+    if (ownsVolume()) {
+      activeTspLegends.delete(layer.key)
+      if(layer.id==='rock.tem-resistivity' || layer.id==='rock.tem-resistivity-absolute')activeTemLegend=undefined
+      deactivateGeoModel()
+    }
+    load = undefined
   },
-  getActiveAssetPaths() { return getActiveGeoModelKey() === layer.key ? [layer.asset, layer.texture,...(layer.id==='rock.tem-resistivity'?['/data/geophysical_tem/metadata.json']:[]),...(activeTspLegends.has(layer.key)?['/data/tsp_actual/metadata.json']:[])] : [] },
-}))
+  getActiveAssetPaths() { return ownsVolume() ? [layer.asset, layer.texture,...(layer.key.startsWith('tem')?['/data/geophysical_tem/metadata.json']:[]),...(activeTspLegends.has(layer.key)?['/data/tsp_actual/metadata.json']:[])] : [] },
+  }
+}
 
-export const rockResources = [rockDesignGradeResource, ...rockInterpretationResources, ...facePhotoResources, threeBenchResource, ...gprResources, ...nativeRockResources, advanceDrillResource] as const
+export const rockInterpretationResources = interpretedRockLayers.map(layer => rockInterpretation(layer))
+const REVIEW_ROCK_LAYERS = 'rock.reveal-interpretation'
+const temModel = nativeRockCatalog.find(item => item.id === 'rock.tem-anomaly-model')!
+export const reviewRockLayers = [...interpretedRockLayers, { id: temModel.id, key: null, range: undefined, asset: temModel.path }] as const
+type ReviewRockLayerId = typeof interpretedRockLayers[number]['id']
+export const activeReviewRockLayer = shallowRef<typeof reviewRockLayers[number]>()
+let reviewSession: { context: ResourceLoadContext; stop: AbortController; layer?: SceneResource; pending?: Promise<void> } | undefined
+
+export async function selectReviewRockLayer(id: string) {
+  const session = reviewSession
+  const next = reviewRockLayers.find(layer => layer.id === id)
+  if (!session || !next) throw Error('请选择当前围岩对照提供的解释图层')
+  if (session.pending) throw Error('正在切换围岩解释图层')
+  if (activeReviewRockLayer.value?.id === next.id) return
+  const previous = activeReviewRockLayer.value
+  const expected = getActiveGeoVolumeLoad()
+  const signal = session.stop.signal
+  const resource = next.id === temModel.id ? createNativeRockResource(temModel)
+    : rockInterpretation(next, () => getActiveGeoVolumeLoad() === expected)
+  session.pending = (async () => {
+    try {
+      await resource.load({ ...session.context, signal, deferPresentation: true })
+    } catch (error) {
+      if (!signal.aborted && previous && previous.id !== temModel.id && !getActiveGeoVolumeLoad()) {
+        activeReviewRockLayer.value = undefined
+        await selectInitialReviewLayer(session, previous.id)
+      }
+      throw error
+    }
+    await session.layer?.unload()
+    if (signal.aborted) { await resource.unload(); return }
+    session.layer = resource
+    activeReviewRockLayer.value = next
+  })()
+  try { await session.pending } finally { session.pending = undefined }
+}
+
+async function selectInitialReviewLayer(session: NonNullable<typeof reviewSession>, id: ReviewRockLayerId) {
+  const definition = interpretedRockLayers.find(layer => layer.id === id)!
+  const resource = rockInterpretation(definition)
+  await resource.load({ ...session.context, deferPresentation: true })
+  session.layer = resource
+  activeReviewRockLayer.value = definition
+}
+
+const reviewRockResource: SceneResource = {
+  id: REVIEW_ROCK_LAYERS, module: 'rock', type: 'reveal-interpretation',
+  chainageRange: { start: 2244, end: 2344 }, processes: ['scene-exploration'], states: ['preview'],
+  estimatedMemoryMb: 80, lifetime: 'task',
+  async load(context) {
+    const session = { context, stop: new AbortController() }
+    await selectInitialReviewLayer(session, 'rock.tsp-integrity')
+    reviewSession = session
+  },
+  async unload() {
+    const session = reviewSession
+    reviewSession = undefined
+    if (!session) return
+    session.stop.abort()
+    await session.pending?.catch(() => {})
+    activeReviewRockLayer.value = undefined
+    await session.layer?.unload()
+  },
+  getActiveAssetPaths: () => reviewSession?.layer?.getActiveAssetPaths?.() ?? [],
+  getEnhanceTargets: () => reviewSession?.layer?.getEnhanceTargets?.() ?? [],
+}
+
+export const rockResources = [rockDesignGradeResource, ...rockInterpretationResources, reviewRockResource, ...facePhotoResources, threeBenchResource, ...gprResources, ...nativeRockResources, advanceDrillResource] as const
 
 export const rockModuleManifest: SceneModuleManifest = {
   id: 'rock',

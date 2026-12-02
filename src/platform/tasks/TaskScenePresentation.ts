@@ -31,7 +31,7 @@ export const taskPresentationProfile = (ids: readonly string[],goal='') => ({
   reviewStrategy:ids.includes('blast.effect')&&ids.includes('ventilation.steady-cfd')?'blast-airflow-local-review':undefined,
   reviewInitialMode:ids.includes('blast.effect')&&ids.includes('ventilation.steady-cfd')?flowReviewInitialMode(goal):undefined,
   volumeCut: ids.some(id => id === 'rock.tsp-hardness' || id === 'rock.tsp-integrity') && ids.some(id => id.startsWith('support.')) ? { xmax: 0.5, ymin: 0.2 } : undefined,
-  view: ids.some(id => !isNativeRockModel(id) && /^rock\.(tsp-|tem-|geophysical-grade)/.test(id)) ? 'geophysical-context' : ids.some(id=>id==='ventilation.steady-cfd'||/^ventilation\.thermal-t\d+s$/.test(id)) ? 'airflow-context' : 'component-detail',
+  view: ids.some(id => !isNativeRockModel(id) && /^rock\.(tsp-|tem-|geophysical-grade|reveal-interpretation)/.test(id)) ? 'geophysical-context' : ids.some(id=>id==='ventilation.steady-cfd'||/^ventilation\.thermal-t\d+s$/.test(id)) ? 'airflow-context' : 'component-detail',
   tunnelOpacity: ids.some(isThreeBenchResourceId) || ids.some(isTestSupportId) ? 0.035 : ids.includes('support.modeler-z-pm') || ids.some(isFacePhotoResource) || ids.some(isNativeRockModel) || ids.some(id => id.startsWith('support.modeler-continuous-')) ? 0.06 : ids.includes('rock.advance-drill') || ids.includes('blast.effect') ||
     (ids.some(id => id === 'rock.tsp-hardness' || id === 'rock.tsp-integrity') && ids.some(id => id.startsWith('support.'))) ? 0.12 : ids.some(id=>/^rock\.(tsp-|tem-|geophysical-grade)/.test(id)) ? 0.08 : undefined,
 })

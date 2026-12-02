@@ -2,7 +2,7 @@
 // 子模块通过 registerTools() 注册自己的工具
 // AI Agent 不直接依赖任何子模块代码
 
-import type { AgentTool, ToolRegistration } from './types'
+import type { AgentTool, ToolExecutionContext, ToolRegistration } from './types'
 
 const registry = new Map<string, ToolRegistration>()
 
@@ -34,12 +34,12 @@ export function getAllTools(): AgentTool[] {
   return Array.from(registry.values()).map(t => t.tool)
 }
 
-export async function executeTool(name: string, input: Record<string, any>): Promise<string> {
+export async function executeTool(name: string, input: Record<string, any>, context?: ToolExecutionContext): Promise<string> {
   for (const t of registry.values()) {
     if (t.tool.name === name) {
       console.log(`[AI Agent] 执行工具: ${name}`, input)
       try {
-        return await t.executor(input)
+        return await t.executor(input, context)
       } catch (err: any) {
         console.error(`[AI Agent] 工具 ${name} 执行失败:`, err)
         return `❌ 工具 ${name} 执行失败：${err.message}`

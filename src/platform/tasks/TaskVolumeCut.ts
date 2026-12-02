@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import * as C from 'cesium'
 import {volumeSamplingDomain} from './VolumeSamplingDomain'
 interface CuttableVolume {
   modelMatrix?:ArrayLike<number>
@@ -45,6 +46,35 @@ export function setTaskVolumeCut(enabled: boolean,preset:VolumeCutPreset='struct
   if(enabled)modes.set(volume,preset);else modes.delete(volume)
   refreshTaskVolumeCutState()
   return { enabled, xmax: volume.properties.xmax, ymin: volume.properties.ymin }
+}
+
+/** A longitudinal window in the active volume's own normalized sampling axes. */
+export function applyTaskVolumeWindow(center: C.Cartesian3, axis: 'x' | 'y', lengthM: number) {
+  const volume = activeVolume?.()
+  const matrix = volume?.cesiumModelMatrix ?? volume?.modelMatrix
+  if (!volume || !matrix || !Number.isFinite(lengthM) || lengthM < 2 || lengthM > 30) throw Error('解释体局部窗口不可用')
+  const transform = C.Matrix4.fromArray(Array.from(matrix))
+  const local = C.Matrix4.multiplyByPoint(C.Matrix4.inverse(transform, new C.Matrix4()), center, new C.Cartesian3())
+  const axisLength = C.Matrix4.getScale(transform, new C.Cartesian3())[axis]
+  const half = lengthM / (2 * axisLength)
+  const minKey = `${axis}min`, maxKey = `${axis}max`
+  const min = volume.properties[minKey], max = volume.properties[maxKey]
+  const low = Math.max(min, local[axis] - half), high = Math.min(max, local[axis] + half)
+  if (!Number.isFinite(low) || !Number.isFinite(high) || high - low < 1e-5) throw Error('所选断面超出可剖切的显示范围')
+  const apply = (a: number, b: number) => {
+    volume.properties[minKey] = a
+    volume.properties[maxKey] = b
+    volume.properties.firstLoop = true
+    volume.draw(false)
+    refreshTaskVolumeCutState()
+  }
+  try { apply(low, high) } catch (error) {
+    apply(min, max)
+    throw error
+  }
+  return { actualLengthM: (high - low) * axisLength, restore() {
+    if (activeVolume?.() === volume) apply(min, max)
+  } }
 }
 export function applyTaskVolumeCut(): () => void {
   const volume = activeVolume?.()

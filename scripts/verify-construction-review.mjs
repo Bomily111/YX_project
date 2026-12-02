@@ -53,6 +53,7 @@ try {
       const { getFocusedTunnelSegment, getTunnelGlbSegment } = await import('/src/utils/Common/DrawLine.ts')
       const { inspectVentilationCharts } = await import('/src/modules/ventilation/resources.ts')
       const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+      const { constructionReview } = await import('/src/platform/tasks/ConstructionReview.ts')
       const status = getTaskWorkflowController().getStatus()
       const roots = status.lastCompletedStage.assembledResourceIds
       const viewer = viewerService.require()
@@ -92,6 +93,8 @@ try {
       })
       return {
         taskId: status.taskId, roots, view: taskCameraSelection.value,
+        supportDetailView: constructionReview.value?.supportDetailView ?? false,
+        supportReference: constructionReview.value?.references.find(item => item.role === 'support-span'),
         sameCanvas: window.__reviewCanvas === document.querySelector('.cesium-widget canvas'),
         targetCenters, projectedSpan,
         workfaceReady: !!faceModel?.ready,
@@ -129,7 +132,7 @@ try {
     const expectedRows = key === 'blast' ? rows.slice(0, 1) : key === 'ventilation' ? rows.slice(1) : rows
     assert.deepEqual(facts.references, expectedRows)
     assert.equal(await panel.getByTestId('construction-reference').getByRole('button').count(), expectedRows.length)
-    assert.equal(await panel.locator('button[aria-pressed="true"]').count(), 0)
+    assert.equal(await panel.getByTestId('construction-reference').locator('button[aria-pressed="true"]').count(), 0)
     const drawing = page.locator('.d2d')
     const volume = page.getByTestId('task-volume-overlay')
     const chart = page.locator('[data-ventilation-owner="ventilation.co-analysis"]')
@@ -157,7 +160,7 @@ try {
     return facts
   }
 
-  const geology = support => ['rock.three-bench', support, 'blast.design-data', 'rock.tsp-integrity']
+  const geology = support => ['rock.three-bench', support, 'blast.design-data', 'rock.reveal-interpretation']
   function assertSameCamera(expected, actual) {
     for (let i = 0; i < expected.length; i++) {
       assert.ok(expected[i].every((axis, j) => Math.abs(axis - actual[i][j]) < (i === 0 ? 1e-6 : 1e-12)),
@@ -475,6 +478,9 @@ try {
   }
   await send('复核拟变更版本')
   const sideCandidate = await assertComponentAcrossVersions('candidate', sideBaseline.camera, 'system_anchor')
+  assert.equal(sideCandidate.supportDetailView, true)
+  assert.equal(sideCandidate.supportReference.start, sideBaseline.supportReference.start)
+  assert.equal(sideCandidate.supportReference.end, sideBaseline.supportReference.end)
   assert.ok(sideCandidate.projectedSpan?.endpointsInView)
   assert.ok(sideCandidate.projectedSpan?.datumInView)
   await page.screenshot({ path: `${output}/side-candidate.png` })
@@ -630,7 +636,7 @@ try {
     return viewerService.require().entities.values.filter(item => item.id.startsWith('construction-review-')).length
   }), 0)
   const automaticGeology = await send(geologyRequest)
-  assert.match(automaticGeology, /观察掌子面岩面[\s\S]*揭示与影响范围[\s\S]*复核原支护版本[\s\S]*复核拟变更版本/)
+  assert.match(automaticGeology, /观察掌子面岩面[\s\S]*揭示与影响范围[\s\S]*看爆后断面和开挖图[\s\S]*复核原支护版本[\s\S]*复核拟变更版本/)
   assert.equal(await panel.getAttribute('data-stage'), 'candidate')
   const automaticBlast = await send(blastRequest)
   assert.match(automaticBlast, /爆后断面[\s\S]*排烟与监测[\s\S]*出渣交接/)

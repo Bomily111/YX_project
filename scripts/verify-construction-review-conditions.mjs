@@ -14,7 +14,7 @@ const viewport = { width: 1440, height: 960 }
 const cases = [
   { key: 'support', title: '地质揭示后的开挖与支护变更复核', mileage: 'YK2+244', chainage: 2244,
     placement: '三台阶后方5米ZZ-IVb支护', supportLength: '5', stage: 'baseline',
-    resources: ['rock.three-bench', 'support.test-section-zz-ivb', 'blast.design-data', 'rock.tsp-integrity'] },
+    resources: ['rock.three-bench', 'support.test-section-zz-ivb', 'blast.design-data', 'rock.reveal-interpretation'] },
   { key: 'handoff', title: '爆后排烟与出渣交接复盘', mileage: 'YK4+000', chainage: 4000,
     placement: '洞顶射流风机布置在开挖基准后方12米，出风朝里程增大方向。', stage: 'handoff',
     resources: ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis'] },
@@ -24,6 +24,8 @@ const sequences = [
   [
     { ...support, stage: 'workface', placement: '掌子面岩面近景', supportLength: undefined, resources: ['rock.workface-surface'] },
     { ...support, stage: 'reveal' },
+    { ...support, stage: 'opening-profile', placement: '爆后断面及开挖图', supportLength: undefined,
+      resources: ['blast.effect', 'blast.design-data'] },
     support,
     { ...support, stage: 'candidate', placement: '三台阶后方5米ZZ-Va支护',
       resources: support.resources.map(id => id === 'support.test-section-zz-ivb' ? 'support.test-section' : id) },

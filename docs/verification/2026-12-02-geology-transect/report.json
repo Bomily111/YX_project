@@ -1,0 +1,1067 @@
+{
+  "passed": true,
+  "errors": [],
+  "checks": {
+    "sectionWindow": {
+      "tspWidthM": 6,
+      "temWidthM": 5.999999999999999,
+      "restoredFullVolume": true,
+      "handlesUncoveredStation": true
+    },
+    "initial": {
+      "ok": true,
+      "taskId": "scene-1796210753333-0lk66",
+      "station": 2250,
+      "range": {
+        "start": 2238,
+        "end": 2344
+      },
+      "faces": [
+        {
+          "station": 2244,
+          "label": "下台阶"
+        },
+        {
+          "station": 2250,
+          "label": "中台阶"
+        },
+        {
+          "station": 2256,
+          "label": "上台阶"
+        }
+      ],
+      "support": {
+        "start": 2238,
+        "end": 2243
+      },
+      "designGrade": "IV",
+      "fusedGrade": "IV",
+      "tspCovered": true,
+      "temCovered": true,
+      "anomalies": [],
+      "tspCoverage": {
+        "start": 2244,
+        "end": 2344
+      },
+      "temCoverage": {
+        "start": 2244,
+        "end": 2302.545
+      },
+      "layer": {
+        "id": "rock.tsp-integrity",
+        "range": {
+          "start": 2244,
+          "end": 2344
+        },
+        "label": "TSP 完整度",
+        "covered": true,
+        "asset": "/data/tsp_actual/integrity.json"
+      },
+      "slice": {},
+      "source": {
+        "design": "勘察设计报告纵断面图",
+        "fused": "/data/geophysical_grade/metadata.json",
+        "tsp": "康定2号隧道2#斜井 X1DK2+937 源预报示意重定位",
+        "tem": "/data/geophysical_tem/metadata.json"
+      },
+      "summary": "YK2+250 对应中台阶。设计围岩 IV，物探融合示例 IV。三维正显示TSP 完整度。TEM 展示范围覆盖此站。",
+      "availableLayers": [
+        {
+          "id": "rock.geophysical-grade",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "融合围岩分级"
+        },
+        {
+          "id": "rock.tsp-hardness",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 坚硬度"
+        },
+        {
+          "id": "rock.tsp-integrity",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 完整度"
+        },
+        {
+          "id": "rock.tsp-vp",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 纵波速度 Vp"
+        },
+        {
+          "id": "rock.tsp-vs",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 横波速度 Vs"
+        },
+        {
+          "id": "rock.tsp-ratio",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 波速比 Vp/Vs"
+        },
+        {
+          "id": "rock.tsp-anomaly",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 异常"
+        },
+        {
+          "id": "rock.tem-resistivity",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 视电阻率"
+        },
+        {
+          "id": "rock.tem-water",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 低阻解释"
+        },
+        {
+          "id": "rock.tem-resistivity-absolute",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 电阻率原值"
+        },
+        {
+          "id": "rock.tem-anomaly-model",
+          "label": "TEM 异常体网格"
+        }
+      ]
+    },
+    "before": {
+      "layerKey": "tsp_integrity",
+      "dimensions": [
+        48.99999999999999,
+        97.99999999999999,
+        49
+      ],
+      "camera": [
+        -475027.0842669622,
+        5536084.9316395875,
+        3127243.426956754,
+        -0.3454635532968165,
+        0.15566876283212902,
+        -0.9254308021790998
+      ],
+      "mesh": 0,
+      "stationLabel": "YK2+250 观察断面",
+      "markerPoints": 5,
+      "sameBench": true,
+      "support": 5
+    },
+    "outOfCoverage": {
+      "ok": true,
+      "taskId": "scene-1796210753333-0lk66",
+      "station": 2336,
+      "range": {
+        "start": 2238,
+        "end": 2344
+      },
+      "faces": [
+        {
+          "station": 2244,
+          "label": "下台阶"
+        },
+        {
+          "station": 2250,
+          "label": "中台阶"
+        },
+        {
+          "station": 2256,
+          "label": "上台阶"
+        }
+      ],
+      "support": {
+        "start": 2238,
+        "end": 2243
+      },
+      "designGrade": "IV",
+      "tspCovered": true,
+      "temCovered": false,
+      "anomalies": [],
+      "tspCoverage": {
+        "start": 2244,
+        "end": 2344
+      },
+      "temCoverage": {
+        "start": 2244,
+        "end": 2302.545
+      },
+      "layer": {
+        "id": "rock.tem-resistivity",
+        "range": {
+          "start": 2244,
+          "end": 2302.545
+        },
+        "label": "TEM 视电阻率",
+        "covered": false,
+        "asset": "/data/geophysical_tem/resistivity_contrast.json"
+      },
+      "slice": {
+        "requestedLengthM": 6,
+        "issue": "当前图层或站位没有可剖切的体数据"
+      },
+      "source": {
+        "design": "勘察设计报告纵断面图",
+        "fused": "/data/geophysical_grade/metadata.json",
+        "tsp": "康定2号隧道2#斜井 X1DK2+937 源预报示意重定位",
+        "tem": "/data/geophysical_tem/metadata.json"
+      },
+      "summary": "YK2+336 为当前观察断面。设计围岩 IV，物探融合示例 缺对应分级。三维正显示TEM 视电阻率。此站在 TEM 展示范围外。当前图层或站位没有可剖切的体数据。",
+      "availableLayers": [
+        {
+          "id": "rock.geophysical-grade",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "融合围岩分级"
+        },
+        {
+          "id": "rock.tsp-hardness",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 坚硬度"
+        },
+        {
+          "id": "rock.tsp-integrity",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 完整度"
+        },
+        {
+          "id": "rock.tsp-vp",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 纵波速度 Vp"
+        },
+        {
+          "id": "rock.tsp-vs",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 横波速度 Vs"
+        },
+        {
+          "id": "rock.tsp-ratio",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 波速比 Vp/Vs"
+        },
+        {
+          "id": "rock.tsp-anomaly",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 异常"
+        },
+        {
+          "id": "rock.tem-resistivity",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 视电阻率"
+        },
+        {
+          "id": "rock.tem-water",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 低阻解释"
+        },
+        {
+          "id": "rock.tem-resistivity-absolute",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 电阻率原值"
+        },
+        {
+          "id": "rock.tem-anomaly-model",
+          "label": "TEM 异常体网格"
+        }
+      ]
+    },
+    "after": {
+      "layerKey": "tem",
+      "dimensions": [
+        60.115159999999996,
+        99.78948,
+        46.58038
+      ],
+      "camera": [
+        -475027.0842669622,
+        5536084.9316395875,
+        3127243.426956754,
+        -0.3454635532968165,
+        0.15566876283212902,
+        -0.9254308021790998
+      ],
+      "mesh": 0,
+      "stationLabel": "YK2+336 观察断面",
+      "markerPoints": 5,
+      "sameBench": true,
+      "support": 5
+    },
+    "anomaly": {
+      "ok": true,
+      "taskId": "scene-1796210753333-0lk66",
+      "station": 2272,
+      "range": {
+        "start": 2238,
+        "end": 2344
+      },
+      "faces": [
+        {
+          "station": 2244,
+          "label": "下台阶"
+        },
+        {
+          "station": 2250,
+          "label": "中台阶"
+        },
+        {
+          "station": 2256,
+          "label": "上台阶"
+        }
+      ],
+      "support": {
+        "start": 2238,
+        "end": 2243
+      },
+      "designGrade": "IV",
+      "fusedGrade": "IV",
+      "tspCovered": true,
+      "temCovered": true,
+      "anomalies": [
+        {
+          "start": 2269.25,
+          "end": 2276.25,
+          "label": "TSP-A01 波速突变区",
+          "color": "#c386e2"
+        }
+      ],
+      "tspCoverage": {
+        "start": 2244,
+        "end": 2344
+      },
+      "temCoverage": {
+        "start": 2244,
+        "end": 2302.545
+      },
+      "layer": {
+        "id": "rock.tsp-anomaly",
+        "range": {
+          "start": 2244,
+          "end": 2344
+        },
+        "label": "TSP 异常",
+        "covered": true,
+        "asset": "/data/tsp_actual/tsp_anomaly.json"
+      },
+      "slice": {},
+      "source": {
+        "design": "勘察设计报告纵断面图",
+        "fused": "/data/geophysical_grade/metadata.json",
+        "tsp": "康定2号隧道2#斜井 X1DK2+937 源预报示意重定位",
+        "tem": "/data/geophysical_tem/metadata.json"
+      },
+      "summary": "YK2+272 为当前观察断面。设计围岩 IV，物探融合示例 IV。三维正显示TSP 异常。TEM 展示范围覆盖此站。",
+      "availableLayers": [
+        {
+          "id": "rock.geophysical-grade",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "融合围岩分级"
+        },
+        {
+          "id": "rock.tsp-hardness",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 坚硬度"
+        },
+        {
+          "id": "rock.tsp-integrity",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 完整度"
+        },
+        {
+          "id": "rock.tsp-vp",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 纵波速度 Vp"
+        },
+        {
+          "id": "rock.tsp-vs",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 横波速度 Vs"
+        },
+        {
+          "id": "rock.tsp-ratio",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 波速比 Vp/Vs"
+        },
+        {
+          "id": "rock.tsp-anomaly",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 异常"
+        },
+        {
+          "id": "rock.tem-resistivity",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 视电阻率"
+        },
+        {
+          "id": "rock.tem-water",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 低阻解释"
+        },
+        {
+          "id": "rock.tem-resistivity-absolute",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 电阻率原值"
+        },
+        {
+          "id": "rock.tem-anomaly-model",
+          "label": "TEM 异常体网格"
+        }
+      ]
+    },
+    "fused": {
+      "ok": true,
+      "taskId": "scene-1796210753333-0lk66",
+      "station": 2300,
+      "range": {
+        "start": 2238,
+        "end": 2344
+      },
+      "faces": [
+        {
+          "station": 2244,
+          "label": "下台阶"
+        },
+        {
+          "station": 2250,
+          "label": "中台阶"
+        },
+        {
+          "station": 2256,
+          "label": "上台阶"
+        }
+      ],
+      "support": {
+        "start": 2238,
+        "end": 2243
+      },
+      "designGrade": "IV",
+      "fusedGrade": "III",
+      "tspCovered": true,
+      "temCovered": true,
+      "anomalies": [],
+      "tspCoverage": {
+        "start": 2244,
+        "end": 2344
+      },
+      "temCoverage": {
+        "start": 2244,
+        "end": 2302.545
+      },
+      "layer": {
+        "id": "rock.geophysical-grade",
+        "range": {
+          "start": 2244,
+          "end": 2302.545
+        },
+        "label": "融合围岩分级",
+        "covered": true,
+        "asset": "/data/geophysical_grade/fused_rock_grade_2345.json"
+      },
+      "slice": {},
+      "source": {
+        "design": "勘察设计报告纵断面图",
+        "fused": "/data/geophysical_grade/metadata.json",
+        "tsp": "康定2号隧道2#斜井 X1DK2+937 源预报示意重定位",
+        "tem": "/data/geophysical_tem/metadata.json"
+      },
+      "summary": "YK2+300 为当前观察断面。设计围岩 IV，物探融合示例 III。三维正显示融合围岩分级。TEM 展示范围覆盖此站。",
+      "availableLayers": [
+        {
+          "id": "rock.geophysical-grade",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "融合围岩分级"
+        },
+        {
+          "id": "rock.tsp-hardness",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 坚硬度"
+        },
+        {
+          "id": "rock.tsp-integrity",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 完整度"
+        },
+        {
+          "id": "rock.tsp-vp",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 纵波速度 Vp"
+        },
+        {
+          "id": "rock.tsp-vs",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 横波速度 Vs"
+        },
+        {
+          "id": "rock.tsp-ratio",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 波速比 Vp/Vs"
+        },
+        {
+          "id": "rock.tsp-anomaly",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 异常"
+        },
+        {
+          "id": "rock.tem-resistivity",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 视电阻率"
+        },
+        {
+          "id": "rock.tem-water",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 低阻解释"
+        },
+        {
+          "id": "rock.tem-resistivity-absolute",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 电阻率原值"
+        },
+        {
+          "id": "rock.tem-anomaly-model",
+          "label": "TEM 异常体网格"
+        }
+      ]
+    },
+    "mesh": {
+      "ok": true,
+      "taskId": "scene-1796210753333-0lk66",
+      "station": 2300,
+      "range": {
+        "start": 2238,
+        "end": 2344
+      },
+      "faces": [
+        {
+          "station": 2244,
+          "label": "下台阶"
+        },
+        {
+          "station": 2250,
+          "label": "中台阶"
+        },
+        {
+          "station": 2256,
+          "label": "上台阶"
+        }
+      ],
+      "support": {
+        "start": 2238,
+        "end": 2243
+      },
+      "designGrade": "IV",
+      "fusedGrade": "III",
+      "tspCovered": true,
+      "temCovered": true,
+      "anomalies": [],
+      "tspCoverage": {
+        "start": 2244,
+        "end": 2344
+      },
+      "temCoverage": {
+        "start": 2244,
+        "end": 2302.545
+      },
+      "layer": {
+        "id": "rock.tem-anomaly-model",
+        "label": "TEM 异常体网格",
+        "asset": "/data/tem_output/latest/anomaly_k570_4x.glb"
+      },
+      "slice": {},
+      "source": {
+        "design": "勘察设计报告纵断面图",
+        "fused": "/data/geophysical_grade/metadata.json",
+        "tsp": "康定2号隧道2#斜井 X1DK2+937 源预报示意重定位",
+        "tem": "/data/geophysical_tem/metadata.json"
+      },
+      "summary": "YK2+300 为当前观察断面。设计围岩 IV，物探融合示例 III。三维正显示TEM 异常体网格。TEM 展示范围覆盖此站。",
+      "availableLayers": [
+        {
+          "id": "rock.geophysical-grade",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "融合围岩分级"
+        },
+        {
+          "id": "rock.tsp-hardness",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 坚硬度"
+        },
+        {
+          "id": "rock.tsp-integrity",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 完整度"
+        },
+        {
+          "id": "rock.tsp-vp",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 纵波速度 Vp"
+        },
+        {
+          "id": "rock.tsp-vs",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 横波速度 Vs"
+        },
+        {
+          "id": "rock.tsp-ratio",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 波速比 Vp/Vs"
+        },
+        {
+          "id": "rock.tsp-anomaly",
+          "range": {
+            "start": 2244,
+            "end": 2344
+          },
+          "label": "TSP 异常"
+        },
+        {
+          "id": "rock.tem-resistivity",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 视电阻率"
+        },
+        {
+          "id": "rock.tem-water",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 低阻解释"
+        },
+        {
+          "id": "rock.tem-resistivity-absolute",
+          "range": {
+            "start": 2244,
+            "end": 2302.545
+          },
+          "label": "TEM 电阻率原值"
+        },
+        {
+          "id": "rock.tem-anomaly-model",
+          "label": "TEM 异常体网格"
+        }
+      ]
+    },
+    "released": {
+      "layerKey": null,
+      "camera": [
+        -475167.8434361603,
+        5536167.066184918,
+        3126911.0529849334,
+        -0.7480516881056578,
+        -0.5727704814862197,
+        0.3351904644531522
+      ],
+      "mesh": 0,
+      "sameBench": false,
+      "support": 0
+    },
+    "response": {
+      "first": {
+        "ok": true,
+        "taskId": "scene-1796210791447-x3h2t",
+        "station": 2250,
+        "phase": "upper-support",
+        "label": "上台阶初支后",
+        "source": "/data/rock/yk2250-bench-response.json",
+        "scenario": "yk2250-arch-thickness-comparison",
+        "basis": "illustrative-plane-strain",
+        "stressVisible": true,
+        "scheme": {
+          "id": "ivb-arch",
+          "template": "ZZ-IVb",
+          "thicknessMm": 220,
+          "source": "/support-modeler/outputs/multi_support/ZZ-IVb_parameter_inventory.json"
+        },
+        "caseComparison": [
+          {
+            "id": "ivb-arch",
+            "template": "ZZ-IVb",
+            "thicknessMm": 220,
+            "source": "/support-modeler/outputs/multi_support/ZZ-IVb_parameter_inventory.json",
+            "crownSettlementMm": 2.78898682802956,
+            "rightSpringlineRockSigmaZMPa": -3.7476202414795647
+          },
+          {
+            "id": "va-arch",
+            "template": "ZZ-Va",
+            "thicknessMm": 260,
+            "source": "/support-modeler/outputs/primary_support/ZZ-Va_primary_support_parameters.json",
+            "crownSettlementMm": 2.78898682802951,
+            "rightSpringlineRockSigmaZMPa": -3.7476202414795527
+          }
+        ],
+        "meshSensitivity": [
+          {
+            "scheme": "ivb-arch",
+            "stage": "upper-support",
+            "crownSettlementAbsoluteDiffMm": 0.008610852668387015,
+            "rightSpringlineSigmaZAbsoluteDiffMPa": 0.05153412903098653
+          },
+          {
+            "scheme": "va-arch",
+            "stage": "upper-support",
+            "crownSettlementAbsoluteDiffMm": 0.008610852668392344,
+            "rightSpringlineSigmaZAbsoluteDiffMPa": 0.05153412903099541
+          }
+        ],
+        "observation": {
+          "removed": [
+            1
+          ],
+          "crownSettlementMm": 2.78898682802956,
+          "rightSpringlineRockSigmaZMPa": -3.7476202414795647
+        },
+        "changeSinceUpper": {
+          "crownSettlementMm": 0,
+          "rightSpringlineRockSigmaZMPa": 0
+        },
+        "schematicSupport": {
+          "upper": {
+            "start": 2244,
+            "end": 2253
+          }
+        },
+        "stressRangeMPa": [
+          -5,
+          1
+        ],
+        "summary": "YK2+250 平面应变示例处在上台阶初支后。所选喷层厚度 220 mm，拱顶沉降 2.79 mm，右拱脚围岩平均竖向应力 -3.75 MPa。"
+      },
+      "last": {
+        "ok": true,
+        "taskId": "scene-1796210791447-x3h2t",
+        "station": 2250,
+        "phase": "middle-excavated",
+        "label": "中台阶开挖后",
+        "source": "/data/rock/yk2250-bench-response.json",
+        "scenario": "yk2250-arch-thickness-comparison",
+        "basis": "illustrative-plane-strain",
+        "stressVisible": true,
+        "scheme": {
+          "id": "ivb-arch",
+          "template": "ZZ-IVb",
+          "thicknessMm": 220,
+          "source": "/support-modeler/outputs/multi_support/ZZ-IVb_parameter_inventory.json"
+        },
+        "caseComparison": [
+          {
+            "id": "ivb-arch",
+            "template": "ZZ-IVb",
+            "thicknessMm": 220,
+            "source": "/support-modeler/outputs/multi_support/ZZ-IVb_parameter_inventory.json",
+            "crownSettlementMm": 3.028010254780399,
+            "rightSpringlineRockSigmaZMPa": -3.5011557165511284
+          },
+          {
+            "id": "va-arch",
+            "template": "ZZ-Va",
+            "thicknessMm": 260,
+            "source": "/support-modeler/outputs/primary_support/ZZ-Va_primary_support_parameters.json",
+            "crownSettlementMm": 3.030350724632985,
+            "rightSpringlineRockSigmaZMPa": -3.5067045407428923
+          }
+        ],
+        "meshSensitivity": [
+          {
+            "scheme": "ivb-arch",
+            "stage": "middle-excavated",
+            "crownSettlementAbsoluteDiffMm": 0.005253940437705218,
+            "rightSpringlineSigmaZAbsoluteDiffMPa": 0.012158842248988666
+          },
+          {
+            "scheme": "va-arch",
+            "stage": "middle-excavated",
+            "crownSettlementAbsoluteDiffMm": 0.005171876461220748,
+            "rightSpringlineSigmaZAbsoluteDiffMPa": 0.011290582268313365
+          }
+        ],
+        "observation": {
+          "removed": [
+            1,
+            2
+          ],
+          "crownSettlementMm": 3.028010254780399,
+          "rightSpringlineRockSigmaZMPa": -3.5011557165511284
+        },
+        "changeSinceUpper": {
+          "crownSettlementMm": 0.2390234267508391,
+          "rightSpringlineRockSigmaZMPa": 0.2464645249284363
+        },
+        "schematicSupport": {
+          "upper": {
+            "start": 2244,
+            "end": 2253
+          },
+          "middle": {
+            "start": 2244,
+            "end": 2248
+          }
+        },
+        "stressRangeMPa": [
+          -5,
+          1
+        ],
+        "summary": "YK2+250 平面应变示例采用 220 mm 拱部喷层。中台阶开挖后拱顶沉降由 2.79 增至 3.03 mm，右拱脚邻近围岩的平均竖向应力由 -3.75 变为 -3.50 MPa（受压为负）。两种喷层厚度的读数差小于本次粗细网格读数差。现场要对照拱顶沉降和拱脚附近监测。"
+      },
+      "alternateThickness": {
+        "ok": true,
+        "taskId": "scene-1796210791447-x3h2t",
+        "station": 2250,
+        "phase": "middle-excavated",
+        "label": "中台阶开挖后",
+        "source": "/data/rock/yk2250-bench-response.json",
+        "scenario": "yk2250-arch-thickness-comparison",
+        "basis": "illustrative-plane-strain",
+        "stressVisible": true,
+        "scheme": {
+          "id": "va-arch",
+          "template": "ZZ-Va",
+          "thicknessMm": 260,
+          "source": "/support-modeler/outputs/primary_support/ZZ-Va_primary_support_parameters.json"
+        },
+        "caseComparison": [
+          {
+            "id": "ivb-arch",
+            "template": "ZZ-IVb",
+            "thicknessMm": 220,
+            "source": "/support-modeler/outputs/multi_support/ZZ-IVb_parameter_inventory.json",
+            "crownSettlementMm": 3.028010254780399,
+            "rightSpringlineRockSigmaZMPa": -3.5011557165511284
+          },
+          {
+            "id": "va-arch",
+            "template": "ZZ-Va",
+            "thicknessMm": 260,
+            "source": "/support-modeler/outputs/primary_support/ZZ-Va_primary_support_parameters.json",
+            "crownSettlementMm": 3.030350724632985,
+            "rightSpringlineRockSigmaZMPa": -3.5067045407428923
+          }
+        ],
+        "meshSensitivity": [
+          {
+            "scheme": "ivb-arch",
+            "stage": "middle-excavated",
+            "crownSettlementAbsoluteDiffMm": 0.005253940437705218,
+            "rightSpringlineSigmaZAbsoluteDiffMPa": 0.012158842248988666
+          },
+          {
+            "scheme": "va-arch",
+            "stage": "middle-excavated",
+            "crownSettlementAbsoluteDiffMm": 0.005171876461220748,
+            "rightSpringlineSigmaZAbsoluteDiffMPa": 0.011290582268313365
+          }
+        ],
+        "observation": {
+          "removed": [
+            1,
+            2
+          ],
+          "crownSettlementMm": 3.030350724632985,
+          "rightSpringlineRockSigmaZMPa": -3.5067045407428923
+        },
+        "changeSinceUpper": {
+          "crownSettlementMm": 0.24136389660347524,
+          "rightSpringlineRockSigmaZMPa": 0.24091570073666047
+        },
+        "schematicSupport": {
+          "upper": {
+            "start": 2244,
+            "end": 2253
+          },
+          "middle": {
+            "start": 2244,
+            "end": 2248
+          }
+        },
+        "stressRangeMPa": [
+          -5,
+          1
+        ],
+        "summary": "YK2+250 平面应变示例采用 260 mm 拱部喷层。中台阶开挖后拱顶沉降由 2.79 增至 3.03 mm，右拱脚邻近围岩的平均竖向应力由 -3.75 变为 -3.51 MPa（受压为负）。两种喷层厚度的读数差小于本次粗细网格读数差。现场要对照拱顶沉降和拱脚附近监测。"
+      },
+      "stateB": {
+        "total": 20,
+        "shown": 12,
+        "labels": 0
+      }
+    }
+  },
+  "ablation": {
+    "linked": {
+      "layerKey": "tsp_integrity",
+      "dimensions": [
+        48.99999999999999,
+        97.99999999999999,
+        49
+      ],
+      "camera": [
+        -475027.0842669622,
+        5536084.9316395875,
+        3127243.426956754,
+        -0.3454635532968165,
+        0.15566876283212902,
+        -0.9254308021790998
+      ],
+      "mesh": 0,
+      "stationLabel": "YK2+250 观察断面",
+      "markerPoints": 5,
+      "sameBench": false,
+      "support": 5
+    },
+    "detached": {
+      "layerKey": "tsp_integrity",
+      "dimensions": [
+        48.99999999999999,
+        97.99999999999999,
+        49
+      ],
+      "camera": [
+        -475027.0842669622,
+        5536084.9316395875,
+        3127243.426956754,
+        -0.3454635532968165,
+        0.15566876283212902,
+        -0.9254308021790998
+      ],
+      "mesh": 0,
+      "stationLabel": "YK2+250 观察断面",
+      "markerPoints": 5,
+      "sameBench": false,
+      "support": 5
+    },
+    "restoredMarker": "YK2+256 观察断面"
+  }
+}

@@ -4,6 +4,7 @@
   <p data-testid="visual-review-phase">{{ taskVisualReview.phase==='failed'?(taskVisualReview.recoveryStatus==='restored'?'执行失败，已恢复本次操作前视角':'执行失败，恢复未完成，请核查实际显示'):phaseLabels[taskVisualReview.phase] }} · 剩余调整{{ taskVisualReview.remaining }}次</p>
   <small v-if="taskVisualReview.remaining===0" data-testid="visual-review-budget-exhausted">本场景两次增强已用尽。<template v-if="taskVisualReview.canRestore">可让智能体恢复原显示。</template></small>
   <small v-if="taskVisualReview.plan.emphasis==='material-focus'">暖色作用于当前支护模型的可见部分，仅表示重点，不表示风险或工程分级；恢复时还原原显示颜色。</small>
+  <small v-if="taskVisualReview.plan.supportGhostShell">幽灵外壳保留原混凝土边界的淡色轮廓，重点构件沿用原位。</small>
   <small>重点：{{ taskVisualReview.plan.focusResourceIds.map(id=>props.resourceLabels?.[id]??id).join('、') }}</small>
   <small v-if="taskVisualReview.plan.focusComponent">重点构件为{{ supportComponentLabel(taskVisualReview.plan.focusComponent) }}。{{ taskVisualReview.plan.objective==='component-detail'?'细部取景暂避其他构件组。':'整体取景暂避混凝土外壳。' }}</small>
   <small v-if="componentSourceStatuses.includes('PARTIAL')" data-testid="component-source-partial">源示例标记为PARTIAL（部分完整），模型就绪和构件入镜不代表资料完整或通过本工段工程核验。</small>
@@ -39,7 +40,7 @@ const componentSourceStatuses=computed(()=>[...new Set<string>(componentResource
 const formatRecord=(value:number)=>Number(value.toFixed(4)).toString()
 const labels={'spatial-relation':'空间关系','component-detail':'构件细部','source-review':'来源核查'}
 const phaseLabels={planned:'已规划，未执行',applied:'增强已应用',restored:'已恢复分析前显示与视角',failed:'执行失败'}
-const viewLabels={geographic:'中线与地形',overview:'整体空间参照','support-context':'支护与邻近围岩局部观察',face:'掌子面近景',support:'支护细部',excavation:'开挖阶段近景',drill:'水平钻布置',blast:'爆破断面'}
+const viewLabels={geographic:'中线与地形',overview:'整体空间参照','support-context':'支护与邻近围岩局部观察',face:'掌子面近景',support:'支护细部',excavation:'开挖阶段近景','excavation-interior':'洞内朝掌子面',drill:'水平钻布置',blast:'爆破断面'}
 </script>
 <style scoped>
 .visual-review{border-top:1px solid #21546b;padding-top:10px;margin-top:10px;color:#a9c8d8;font-size:12px;line-height:1.5}.visual-review summary{cursor:pointer;color:#6ce4f6}.visual-review p{margin:6px 0}.visual-review ul{padding-left:17px}

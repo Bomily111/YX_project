@@ -4,7 +4,7 @@ import type {inspectTaskScene} from './TaskSceneInspection'
 export type SceneInspection = ReturnType<typeof inspectTaskScene>
 export const visualObjectives = ['spatial-relation','component-detail','source-review'] as const
 export type VisualObjective = typeof visualObjectives[number]
-export interface VisualGoalInput {objective:VisualObjective;focusResourceIds:string[];questions:string[];userRequest:string;referenceScope?:'full'|'near-support';emphasis?:'source'|'material-focus';focusComponent?:string;supportLens?:boolean}
+export interface VisualGoalInput {objective:VisualObjective;focusResourceIds:string[];questions:string[];userRequest:string;referenceScope?:'full'|'near-support';emphasis?:'source'|'material-focus';focusComponent?:string;supportLens?:boolean;supportGhostShell?:boolean}
 export function visualSceneKey(status:AgentTaskWorkflowStatus) {
  const stage=status.lastCompletedStage
  if(status.status!=='completed'||!status.taskId||!stage)throw Error('请先完成当前场景装配')
@@ -20,6 +20,14 @@ export function buildTaskVisualGoal(status:AgentTaskWorkflowStatus,inspection:Sc
  const emphasis=input.emphasis??'source'
  if(input.supportLens!==undefined&&typeof input.supportLens!=='boolean')throw Error('透镜参数须为布尔值')
  if(input.supportLens && (!input.focusComponent || input.objective==='source-review'))throw Error('焦点透镜需要明确的支护构件分析目标')
+ if(input.supportGhostShell!==undefined&&typeof input.supportGhostShell!=='boolean')throw Error('幽灵外壳参数须为布尔值')
+ if(input.supportGhostShell){
+  const shellComponents=['primary_concrete','secondary_lining']
+  const components=inspection.resources.find(resource=>resource.id===input.focusResourceIds[0])?.componentDisplay
+  if(input.supportLens)throw Error('焦点透镜与幽灵外壳须分开应用')
+  if(!input.focusComponent||shellComponents.includes(input.focusComponent)||!components?.some(item=>shellComponents.includes(item.component)&&item.totalNodes>0))
+   throw Error('幽灵外壳需要已声明的混凝土外壳与一个非外壳重点构件')
+ }
  if(!['source','material-focus'].includes(emphasis))throw Error('不支持的重点表达')
  if(emphasis==='material-focus'&&input.focusResourceIds.some(id=>!id.startsWith('support.modeler-')&&id!=='support.test-section'&&!id.startsWith('support.test-section-')))throw Error('当前重点着色仅支持已装配支护，不修改地质语义色标')
  if(input.focusComponent!==undefined){
@@ -40,14 +48,14 @@ export function buildTaskVisualGoal(status:AgentTaskWorkflowStatus,inspection:Sc
   view=views[0]
  }
  return {sceneKey,taskId:status.taskId!,objective:input.objective,userRequest:input.userRequest,
-  emphasis,referenceScope:input.referenceScope,focusComponent:input.focusComponent,supportLens:input.supportLens??false,focusResourceIds:[...input.focusResourceIds],referenceResourceIds:ids.filter(id=>!input.focusResourceIds.includes(id)),questions:[...input.questions],
-  candidate:view?{type:'camera-view' as const,view,reason:(input.focusComponent?(view==='support'?'在原始单元内单独显露指定构件，其他已识别构件组暂时隐藏；':'显露指定构件，暂避混凝土外壳，保留其他构件作为参照；'):'')+(view==='support-context'?'近端剖切与局部取景组合；仅保留支护及邻近采样参照，不表示全体范围入镜':input.objective==='spatial-relation'?'保留当前全部对象的整体空间参照':'聚焦已声明的当前重点对象；其他资源仍保留但不保证同屏可辨')}:null,
+  emphasis,referenceScope:input.referenceScope,focusComponent:input.focusComponent,supportLens:input.supportLens??false,supportGhostShell:input.supportGhostShell??false,focusResourceIds:[...input.focusResourceIds],referenceResourceIds:ids.filter(id=>!input.focusResourceIds.includes(id)),questions:[...input.questions],
+  candidate:view?{type:'camera-view' as const,view,reason:(input.supportGhostShell?'混凝土外壳保留为透明轮廓，显露原位重点构件；':input.focusComponent?(view==='support'?'在原始单元内单独显露指定构件，其他已识别构件组暂时隐藏；':'显露指定构件，暂避混凝土外壳，保留其他构件作为参照；'):'')+(view==='support-context'?'近端剖切与局部取景组合；仅保留支护及邻近采样参照，不表示全体范围入镜':input.objective==='spatial-relation'?'保留当前全部对象的整体空间参照':'聚焦已声明的当前重点对象；其他资源仍保留但不保证同屏可辨')}:null,
   completionConditions:['执行前后任务与资源保持一致','核对重点对象实际运行状态和26点包围球取景；观察不足单列','画面取景与工程依据分开，待回答问题不作为已证实结论'],
   evidence:inspection,engineeringAcceptance:'not-verified' as const}
 }
 export interface VisualReviewDependencies {
  status:()=>AgentTaskWorkflowStatus;inspect:()=>SceneInspection;captureView:(view?:TaskView)=>()=>void;
- applyView:(ids:readonly string[],chainage:number,view:TaskView,emphasis?:'source'|'material-focus',referenceScope?:'full'|'near-support',componentFocus?:{resourceId:string;component:string},supportLens?:boolean)=>void
+ applyView:(ids:readonly string[],chainage:number,view:TaskView,emphasis?:'source'|'material-focus',referenceScope?:'full'|'near-support',componentFocus?:{resourceId:string;component:string},supportLens?:boolean,supportGhostShell?:boolean)=>void
 }
 export function createTaskVisualReviewController(deps:VisualReviewDependencies) {
  let plan:ReturnType<typeof buildTaskVisualGoal>|undefined,scope='',attempts=0,undo:(()=>void)|undefined
@@ -81,7 +89,7 @@ export function createTaskVisualReviewController(deps:VisualReviewDependencies) 
    if(before.issues.some(i=>['not-loaded','model-not-ready','dependency-unresolved'].includes(i.code)))throw Error('当前存在未加载、未就绪或依赖缺失对象，先核查，未移动相机')
    const rollback=deps.captureView(p.candidate.view);attempts++
    try {
-    deps.applyView(p.objective==='spatial-relation'?before.resourceIds:p.focusResourceIds,before.chainageRange!.start,p.candidate.view,p.emphasis,p.referenceScope,p.focusComponent?{resourceId:p.focusResourceIds[0]!,component:p.focusComponent}:undefined,p.supportLens)
+    deps.applyView(p.objective==='spatial-relation'?before.resourceIds:p.focusResourceIds,before.chainageRange!.start,p.candidate.view,p.emphasis,p.referenceScope,p.focusComponent?{resourceId:p.focusResourceIds[0]!,component:p.focusComponent}:undefined,p.supportLens,p.supportGhostShell)
     const after=deps.inspect()
     if(visualSceneKey(deps.status())!==p.sceneKey)throw Error('增强期间任务已变化')
     undo??=rollback;phase='applied';feedback={before,after};restoredFeedback=undefined;recoveryStatus=undefined

@@ -1,0 +1,327 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "pass": "before",
+  "views": {
+    "overview": {
+      "taskId": "scene-1796186013366-6yd6h",
+      "ids": [
+        "rock.three-bench",
+        "support.test-section-zz-ivb"
+      ],
+      "assets": [
+        "/support-modeler/outputs/multi_support/ZZ-IVb_support_1m.glb",
+        "/support-modeler/outputs/centerline/real_YK1+098_YK2+162_support.metadata.json"
+      ],
+      "camera": {
+        "position": [
+          -475189.59708491905,
+          5536111.8699385775,
+          3127022.2547152718
+        ],
+        "direction": [
+          -0.014481888817623322,
+          0.3573802707096285,
+          -0.9338466774603777
+        ],
+        "up": [
+          -0.07744232745130142,
+          0.9307383478895243,
+          0.35739168105428043
+        ]
+      },
+      "section": {
+        "start": -15.5,
+        "end": -0.5,
+        "offsets": [
+          -15.5,
+          -14.5,
+          -13.5,
+          -12.5,
+          -11.5,
+          -10.5,
+          -9.5,
+          -8.5,
+          -7.5,
+          -6.5,
+          -5.5,
+          -4.5,
+          -3.5,
+          -2.5,
+          -1.5
+        ],
+        "length": 15,
+        "layout": "1064m-unit-stations"
+      },
+      "matrices": [
+        [
+          -0.04214446023312385,
+          0.4911288563875297,
+          -0.8700668312808713,
+          0,
+          -0.07438828223370382,
+          0.866881003576301,
+          0.4929337776059418,
+          0,
+          0.9963384103496048,
+          0.08549720499538294,
+          -1.6301015716329842e-16,
+          0,
+          -475193.07950184203,
+          5536147.263124687,
+          3126922.556426498,
+          1
+        ]
+      ],
+      "primitives": 10,
+      "stageLabels": [
+        "后方初支  ZZ-IVb · 15 m",
+        "前方  三台阶开挖"
+      ],
+      "components": [
+        {
+          "component": "primary_concrete",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "primary_mesh",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "steel_arch",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "system_anchor",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "secondary_lining",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        }
+      ],
+      "ghost": [
+        null
+      ]
+    },
+    "interior": {
+      "taskId": "scene-1796186013366-6yd6h",
+      "ids": [
+        "rock.three-bench",
+        "support.test-section-zz-ivb"
+      ],
+      "assets": [
+        "/support-modeler/outputs/multi_support/ZZ-IVb_support_1m.glb",
+        "/support-modeler/outputs/centerline/real_YK1+098_YK2+162_support.metadata.json"
+      ],
+      "camera": {
+        "position": [
+          -475183.8109538415,
+          5536144.876104944,
+          3126924.6021062424
+        ],
+        "direction": [
+          -0.9665212499492685,
+          0.1895035314210693,
+          -0.17298868453008012
+        ],
+        "up": [
+          0.0724195590151878,
+          0.8482546755105239,
+          0.524613584409117
+        ]
+      },
+      "section": {
+        "start": -15.5,
+        "end": -0.5,
+        "offsets": [
+          -15.5,
+          -14.5,
+          -13.5,
+          -12.5,
+          -11.5,
+          -10.5,
+          -9.5,
+          -8.5,
+          -7.5,
+          -6.5,
+          -5.5,
+          -4.5,
+          -3.5,
+          -2.5,
+          -1.5
+        ],
+        "length": 15,
+        "layout": "1064m-unit-stations"
+      },
+      "matrices": [
+        [
+          -0.04214446023312385,
+          0.4911288563875297,
+          -0.8700668312808713,
+          0,
+          -0.07438828223370382,
+          0.866881003576301,
+          0.4929337776059418,
+          0,
+          0.9963384103496048,
+          0.08549720499538294,
+          -1.6301015716329842e-16,
+          0,
+          -475193.07950184203,
+          5536147.263124687,
+          3126922.556426498,
+          1
+        ]
+      ],
+      "primitives": 10,
+      "stageLabels": [
+        "后方初支  ZZ-IVb · 15 m",
+        "前方  三台阶开挖"
+      ],
+      "components": [
+        {
+          "component": "primary_concrete",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "primary_mesh",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "steel_arch",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "system_anchor",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "secondary_lining",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        }
+      ],
+      "ghost": [
+        null
+      ]
+    },
+    "support": {
+      "taskId": "scene-1796186013366-6yd6h",
+      "ids": [
+        "rock.three-bench",
+        "support.test-section-zz-ivb"
+      ],
+      "assets": [
+        "/support-modeler/outputs/multi_support/ZZ-IVb_support_1m.glb",
+        "/support-modeler/outputs/centerline/real_YK1+098_YK2+162_support.metadata.json"
+      ],
+      "camera": {
+        "position": [
+          -475156.8836417196,
+          5536144.73093277,
+          3126970.8148637246
+        ],
+        "direction": [
+          -0.49688842024887264,
+          0.10620271771176104,
+          -0.8612914028209129
+        ],
+        "up": [
+          -0.231591330868342,
+          0.9402613255315015,
+          0.24954778134933192
+        ]
+      },
+      "section": {
+        "start": -15.5,
+        "end": -0.5,
+        "offsets": [
+          -15.5,
+          -14.5,
+          -13.5,
+          -12.5,
+          -11.5,
+          -10.5,
+          -9.5,
+          -8.5,
+          -7.5,
+          -6.5,
+          -5.5,
+          -4.5,
+          -3.5,
+          -2.5,
+          -1.5
+        ],
+        "length": 15,
+        "layout": "1064m-unit-stations"
+      },
+      "matrices": [
+        [
+          -0.04214446023312385,
+          0.4911288563875297,
+          -0.8700668312808713,
+          0,
+          -0.07438828223370382,
+          0.866881003576301,
+          0.4929337776059418,
+          0,
+          0.9963384103496048,
+          0.08549720499538294,
+          -1.6301015716329842e-16,
+          0,
+          -475193.07950184203,
+          5536147.263124687,
+          3126922.556426498,
+          1
+        ]
+      ],
+      "primitives": 10,
+      "stageLabels": [],
+      "components": [
+        {
+          "component": "primary_concrete",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "primary_mesh",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "steel_arch",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "system_anchor",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        },
+        {
+          "component": "secondary_lining",
+          "totalNodes": 1,
+          "visibleNodes": 1
+        }
+      ],
+      "ghost": [
+        null
+      ]
+    }
+  },
+  "checks": {},
+  "errors": []
+}

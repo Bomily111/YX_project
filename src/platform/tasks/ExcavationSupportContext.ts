@@ -60,7 +60,8 @@ export function installExcavationSupportContext(viewer: C.Viewer, ids: readonly 
     let previousMode: 'detail' | 'overview' | 'geographic' | undefined
     const update = () => {
       const close = C.Cartesian3.distance(viewer.camera.positionWC, anchor) < 155
-      const mode = !close ? 'geographic' : taskCameraSelection.value === 'support' ? 'detail' : 'overview'
+      const selection = taskCameraSelection.value
+      const mode = !close ? 'geographic' : selection === 'support' || selection === 'excavation-interior' ? 'detail' : 'overview'
       if (mode === previousMode) return
       previousMode = mode
       annotations.forEach(entity => { entity.show = mode === 'overview' })

@@ -64,6 +64,27 @@ function packSection(gltf: Gltf, binaryChunks: Uint8Array) {
   return result
 }
 
+export const supportShellNodes = ['primarySupportConcreteGroup', 'secondaryLiningGroup'] as const
+
+/** Keep the original shell nodes, their ancestors and their binary geometry. */
+export function extractSupportShell(source: ArrayBuffer) {
+  const { gltf, binaryChunks } = readSource(source)
+  const shellNames = new Set<string>(supportShellNodes)
+  const nodes: Node[] = []
+  const visit = (index: number, insideShell: boolean): number[] => {
+    const node = gltf.nodes[index]
+    const keepMesh = insideShell || shellNames.has(node.name ?? '')
+    const children = (node.children ?? []).flatMap(child => visit(child, keepMesh))
+    if (!keepMesh && !children.length) return []
+    const { mesh, children: _children, ...transform } = node
+    return [nodes.push({ ...transform, ...(keepMesh && mesh !== undefined ? { mesh } : {}),
+      ...(children.length ? { children } : {}) }) - 1]
+  }
+  const roots = gltf.scenes[gltf.scene ?? 0].nodes.flatMap(index => visit(index, false))
+  if (!roots.length) throw Error('当前支护源模型没有可用的混凝土外壳')
+  return packSection({ ...gltf, scene: 0, scenes: [{ nodes: roots }], nodes }, binaryChunks)
+}
+
 function sourceComponentMeshes(gltf: Gltf) {
   const meshes = new Map<string,{node:Node; matrix:C.Matrix4; points:C.Cartesian3[]}[]>()
   const componentsByName = new Map<string,string>(supportComponentNodes.map(([component,name])=>[name,component]))

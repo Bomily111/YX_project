@@ -17,10 +17,13 @@ import {wantsAssemblyThenVisualReview,wantsOverviewThenDetail} from './AgentDisp
 import { tunnelSectionIntent } from '@/platform/tasks/TunnelSectionIntent'
 import {getTaskWorkflowController,hasTaskWorkflowController} from '@/platform/tasks/TaskWorkflowBridge'
 import { constructionReview, constructionReviews, resolveConstructionReviewRequest } from '@/platform/tasks/ConstructionReview'
+import { resolveReviewFollowUp } from './ConstructionReviewFollowUp'
 
 interface StreamCallbacks {
   onText: (delta: string) => void
+  onAssemblyPlanning?: () => void
   onToolUse?: (tool: ToolUseBlock) => Promise<string>
+  onSceneObservation?: (label: string, signal: AbortSignal) => Promise<void>
   onComplete: (fullText: string) => void
   onError: (error: Error) => void
 }
@@ -167,33 +170,94 @@ export class AgentEngine {
       this.addMessage('user', userMessage)
       const activeReview = constructionReview.value
       const activeReviewTask = activeReview && hasTaskWorkflowController() ? getTaskWorkflowController().getStatus() : undefined
-      const reviewIntent = resolveConstructionReviewRequest(userMessage,
-        activeReviewTask?.status === 'completed' && activeReviewTask.taskId === activeReview?.taskId ? activeReview : null)
+      const currentReview = activeReviewTask?.status === 'completed' && activeReviewTask.taskId === activeReview?.taskId ? activeReview : undefined
+      const reviewIntent = resolveConstructionReviewRequest(userMessage, currentReview ?? null)
+      const runReviewTool = async (name: string, input: Record<string, unknown>) => {
+        const call: ToolUseBlock = { type: 'tool_use', id: `construction-review-${Date.now()}-${this.messages.length}`, name, input }
+        this.messages.push({ role: 'assistant', content: '', tool_calls: [call] })
+        const output = callbacks.onToolUse ? await callbacks.onToolUse(call) : await executeTool(name, input)
+        this.messages.push({ role: 'tool', content: output, tool_call_id: call.id, name })
+        return output
+      }
       if (reviewIntent) {
         this.pendingSceneRequest = undefined
         const automatic = reviewIntent.start && !reviewIntent.experiment && !/仅启动|只启动|先只看/.test(userMessage)
-        const requests = automatic ? constructionReviews[reviewIntent.kind].steps.map((_, index) => index === 0 ? userMessage : '下一步') : [userMessage]
+        const compareResponse = /分步响应|应力|位移|沉降/.test(userMessage)
+        const requests = automatic ? constructionReviews[reviewIntent.kind].steps
+          .filter(step => step.key !== 'response' || compareResponse)
+          .map((step, index) => index === 0 ? userMessage : step.key === 'response' ? '查看分步响应' : '下一步') : [userMessage]
         const findings: string[] = []
         for (const [index, request] of requests.entries()) {
           if (signal.aborted) break
-          const call: ToolUseBlock = { type: 'tool_use', id: `construction-review-${Date.now()}-${index}`,
-            name: 'run_construction_review', input: { userRequest: request } }
-          this.messages.push({ role: 'assistant', content: '', tool_calls: [{ id: call.id, name: call.name, input: call.input }] })
-          const output = callbacks.onToolUse ? await callbacks.onToolUse(call) : await executeTool(call.name, call.input)
-          this.messages.push({ role: 'tool', content: output, tool_call_id: call.id, name: call.name })
+          const output = await runReviewTool('run_construction_review', { userRequest: request })
+          let result
           try {
-            const result = JSON.parse(output)
-            if (result.ok) findings.push(automatic ? result.summary.replace('｜', ' · ') : result.summary)
-            else {
-              findings.push(`复核未完成：${result.reason ?? '请核对任务状态'}`)
-              break
-            }
+            result = JSON.parse(output)
           } catch {
             findings.push(output)
             break
           }
+          if (!result.ok) {
+            findings.push(`复核未完成：${result.reason ?? '请核对任务状态'}`)
+            break
+          }
+          findings.push(automatic ? result.summary.replace('｜', ' · ') : result.summary)
+          if (automatic && result.step === 'response' && result.responseReady) {
+            await callbacks.onSceneObservation?.('上台阶初支后', signal)
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
+            const comparison = await runReviewTool('review_bench_response', { phase: 'middle-excavated' })
+            if (comparison.startsWith('{')) {
+              const state = JSON.parse(comparison)
+              if (state.summary) findings.push(state.summary)
+            }
+          }
+          if (index === requests.length - 1) continue
+          const step = constructionReviews[reviewIntent.kind].steps[index]
+          await callbacks.onSceneObservation?.(step.label, signal)
+          if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+          if (step.key === 'reveal') {
+            const geology = await runReviewTool('review_geology_transect', {})
+            if (geology.startsWith('{')) {
+              const observation = JSON.parse(geology)
+              if (observation.ok && observation.summary) findings.push(observation.summary)
+            }
+          }
+          if (step.key === 'ventilation' && /气体|粉尘|NO[₂2]|浓度达标/.test(userMessage)) {
+            for (const [pollutant, label] of [['co','CO 风量对照'],['no2','NO₂ 风量对照'],['dust','呼吸性粉尘风量对照']] as const) {
+              if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+              const output = await runReviewTool('review_blast_air', { mode: 'return-air', pollutant, locate: true })
+              if (output.startsWith('{') && JSON.parse(output).state?.pollutant === pollutant) await callbacks.onSceneObservation?.(label, signal)
+              else findings.push(`${label}未能完成展示。`)
+            }
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+          }
+          if (step.key === 'ventilation' && /温度|热场|制冷/.test(userMessage)) {
+            const thermalOutput = await runReviewTool('review_blast_air', { mode: 'temperature', seconds: 600, locate: true })
+            if (thermalOutput.startsWith('{') && JSON.parse(thermalOutput).state?.mode === 'temperature') {
+              await callbacks.onSceneObservation?.('温度与制冷站', signal)
+            }
+            else findings.push('温度与制冷站未能完成展示。')
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+            if (/制冷对照|对照.{0,14}制冷|比较.{0,14}制冷|开不开制冷/.test(userMessage)) {
+              const comparison = await runReviewTool('review_blast_air', { mode: 'cooling', seconds: 240, locate: true })
+              if (comparison.startsWith('{') && JSON.parse(comparison).state?.mode === 'cooling') {
+                await callbacks.onSceneObservation?.('通风与制冷对照', signal)
+              } else findings.push('通风与制冷对照未能完成展示。')
+              if (constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+            }
+          }
         }
         const summary = findings.join('\n\n')
+        this.addMessage('assistant', summary)
+        callbacks.onText(summary)
+        callbacks.onComplete(summary)
+        return
+      }
+      const followUp = resolveReviewFollowUp(userMessage, currentReview)
+      if (followUp) {
+        const output = await runReviewTool(followUp.name, followUp.input)
+        const result = output.startsWith('{') ? JSON.parse(output) : undefined
+        const summary = result?.summary ?? result?.reason ?? (result ? '当前画面已更新。' : output)
         this.addMessage('assistant', summary)
         callbacks.onText(summary)
         callbacks.onComplete(summary)
@@ -244,6 +308,7 @@ export class AgentEngine {
         callbacks.onComplete(timeIssue)
         return
       }
+      if (directSceneAssembly && !preflightControl && !cutControl && !viewControl && !blastLayerControl) callbacks.onAssemblyPlanning?.()
       const tools = visualIntent?availableTools.filter(tool=>visualTools.includes(tool.name)):readReview?availableTools.filter(tool=>tool.name===readReview):flowEvaluation?availableTools.filter(tool=>['evaluate_task_flow_review','inspect_task_flow_review'].includes(tool.name)):supportLayers ? availableTools.filter(tool=>tool.name===supportTool) : supportUpdate ? availableTools.filter(tool => tool.name === 'update_test_support') : preflightControl ? availableTools.filter(tool => tool.name === 'check_scene_assembly') : cutControl ? availableTools.filter(tool => tool.name === 'set_task_volume_cut') : viewControl ? availableTools.filter(tool => tool.name === 'set_task_view') : blastLayerControl ? availableTools.filter(tool => tool.name === 'set_blast_layers') : directSceneAssembly
         ? availableTools.filter(tool => tool.name === 'assemble_scene_at_mileage')
         : availableTools
@@ -402,6 +467,7 @@ export class AgentEngine {
                   recoveryTaskId = undefined
                   stopAfterTool = false
                   system += `\n已装配任务 ${assembledTaskId}。只在此任务中先调用inspect_task_scene，再按用户重点和必要参照调用plan_task_visual_review及apply_task_visual_review。完成后按真实反馈简报，默认最多三句。按用户明确要求展开详细依据或建议。`
+                  await callbacks.onSceneObservation?.('场景装配总览', signal)
                 }
                 if (assembledTaskId && observation.ok === true) {
                   if (tool.name==='inspect_task_scene') combinedInspected = true
@@ -409,6 +475,7 @@ export class AgentEngine {
                   if (tool.name==='apply_task_visual_review') {
                     combinedApplications++
                     visualPlanCompleted = false
+                    if (combinedApplications < requiredApplications) await callbacks.onSceneObservation?.('整体空间关系', signal)
                     system += combinedApplications < requiredApplications
                       ? '\n整体视角已实际执行。现在请规划并应用同一任务的component-detail，再汇报结果。'
                       : '\n增强已成功。最终答复默认约80字，写成两三句短句。仅报告实际操作、最重要的一项观察和一项必要限制。跳过投影采样、节点名和限制清单。只有用户明确要求详细说明时才展开。'

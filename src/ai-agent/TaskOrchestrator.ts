@@ -75,6 +75,7 @@ export async function orchestratePlatformTask(
 export async function dispatchValidatedWorkflow(
   controller: TaskWorkflowController,
   initialStatus: AgentTaskWorkflowStatus,
+  observeStep?: (phase: 'running' | 'done', step: AgentTaskWorkflowStatus['steps'][number], status: AgentTaskWorkflowStatus) => Promise<void>,
 ): Promise<PlatformTaskOutcome> {
   const trace: DispatchStep[] = []
   let status = initialStatus
@@ -92,6 +93,13 @@ export async function dispatchValidatedWorkflow(
     }
     const step = status.steps.find(item => item.stepId === status.currentStepId)
     if (!step) return { ok: false, reason: '当前步骤不在已校验计划中', status, dispatchTrace: trace }
+    if (observeStep) {
+      await observeStep('running', step, status)
+      const current = controller.getStatus()
+      if (current.taskId !== taskId || current.currentStepId !== step.stepId || current.completed !== status.completed) {
+        return { ok: false, reason: '执行前任务状态已变化，调度已停止', status: current, dispatchTrace: trace }
+      }
+    }
     const previous = status
     status = await controller.executeNext()
     trace.push({
@@ -108,6 +116,13 @@ export async function dispatchValidatedWorkflow(
     }
     if (status.completed <= previous.completed) {
       return { ok: false, reason: '步骤没有推进，调度已停止以避免重复执行', status, dispatchTrace: trace }
+    }
+    if (observeStep) {
+      await observeStep('done', step, status)
+      const current = controller.getStatus()
+      if (current.taskId !== taskId || current.completed !== status.completed || current.status !== status.status) {
+        return { ok: false, reason: '执行期间任务状态已变化，调度已停止', status: current, dispatchTrace: trace }
+      }
     }
   }
   return {

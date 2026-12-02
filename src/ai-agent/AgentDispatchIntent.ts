@@ -61,6 +61,9 @@ export function resolveClarifiedSceneRequest(message: string, pending?: string):
 }
 export function wantsTaskViewControl(message: string): boolean {
   if (tunnelSectionIntent(message)) return !/[DY]K\s*\d|构建|装配|加载|测试工段/i.test(message)
+  if (/洞内.{0,8}(?:朝|看向|观察)掌子面/.test(message)) {
+    return !/[DY]K\s*\d|构建|装配|加载|计划|如何|怎么|只读|不要/i.test(message)
+  }
   if(/中线与地形|地理位置|地形位置/.test(message)){
     return !/[DY]K\s*\d|构建|装配|加载|计划|如何|怎么|只读|只查询|仅查询|不要|不切换|不改/i.test(message)
       && /切换|切到|回到|查看|看看|定位|显示/.test(message)

@@ -9,6 +9,7 @@ import { DTScopeEngine } from './Viewer';
 import { unloadTemVoxelCloud } from './TemVoxelCloud';
 import { FACE_SKETCH_RECORDS, FACE_SKETCH_REFERENCE } from '@/modules/face-sketch/data';
 import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry';
+import { temDisplayX, reverseTemDisplay } from '@/modules/rock/tem-display-frame';
 // @ts-ignore
 import { initVolume, clearVolume } from '@/utils/AllPrevious/All/ShareVolume01.js';
 // @ts-ignore
@@ -190,8 +191,8 @@ const MODEL_CONFIGS: Record<string, ModelConfig> = {
         [94.9058769996, 29.533338106, 2945.641],
         101.833672597,
         0.286420559,
-        { x: [-2.797, 58.545], y: [-50.913, 50.913], z: [-17.064, 30.467] },
-        true,
+        { x: temDisplayX, y: [-50.913, 50.913], z: [-17.064, 30.467] },
+        reverseTemDisplay,
       ),
     },
     tunnelPos: [94.9056136, 29.5333802, 2945.51],
@@ -208,7 +209,7 @@ const MODEL_CONFIGS: Record<string, ModelConfig> = {
         [94.9058769996, 29.533338106, 2945.641],
         101.833672597,
         0.286420559,
-        { x: [-2.797, 58.545], y: [-50.913, 50.913], z: [-17.064, 30.467] },
+        { x: temDisplayX, y: [-50.913, 50.913], z: [-17.064, 30.467] },
       ),
     },
     tunnelPos: [94.9056136, 29.5333802, 2945.51],
@@ -349,6 +350,7 @@ function placedVolumeConfig(config?: ModelConfig['cesiumConfig']): ModelConfig['
 }
 
 export function getActiveGeoModelKey(): string | null { return activeGeoModelKey; }
+export function getActiveGeoVolumeLoad() { return pendingGeoModelReady; }
 
 /** Redraw the WebGL overlay after a hidden host becomes visible in the main scene. */
 export function refreshActiveGeoVolume(): void {

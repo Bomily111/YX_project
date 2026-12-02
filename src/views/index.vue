@@ -77,7 +77,7 @@
     <!-- 漫游控制弹窗 -->
     <RoamingToolbar :visible="activeTool === 'roaming'" @close="activeTool = null" />
 
-    <div v-show="!showGeophysicalVoxelWorkbench && !agentAssembly" class="floating-panel"
+    <div v-show="!showGeophysicalVoxelWorkbench && !agentAssembly && !assemblingTaskScene" class="floating-panel"
          :style="{ left: drag.left + 'px', top: drag.top + 'px' }"
          @mousedown="startDrag">
       <div class="drag-header" @mousedown="startDrag">
@@ -158,8 +158,8 @@
 
 
     <!-- 左侧掌子面信息面板（总览模式下显示，场景/模型视图模式下隐藏） -->
-    <WorkfaceInfoPanel v-show="!activeScene && !isModelViewMode && !agentAssembly" />
-    <aside v-if="agentAssembly && !activeScene" class="agent-assembly-info"
+    <WorkfaceInfoPanel v-show="!activeScene && !isModelViewMode && !agentAssembly && !assemblingTaskScene" />
+    <aside v-if="agentAssembly && !activeScene" v-show="!assemblingTaskScene" class="agent-assembly-info"
       :class="{
         'agent-assembly-info--geology': showTaskDesignReference && agentAssembly.resources.length > 1,
         'agent-assembly-info--blast-review': constructionReviewStage === 'ventilation',
@@ -283,20 +283,20 @@
     <DispatchGantt v-if="showDispatchGantt" @close="showDispatchGantt = false" />
 
     <Design2DPanel v-if="agentAssembly && showTaskDesignReference"
-      :visible="true" :task-primary="agentAssembly.resources.length===1"
-      :style="constructionReviewStage === 'reveal' ? reviewDrawingStyle : taskDrawingStyle" />
+      :visible="!assemblingTaskScene" :task-primary="agentAssembly.resources.length===1"
+      :style="constructionReviewStage === 'reveal' || constructionReviewStage === 'opening-profile' ? reviewDrawingStyle : taskDrawingStyle" />
     <GPRRadargram v-for="resource in (agentAssembly && !activeScene ? agentAssembly.resources.filter(item => item.id.startsWith('rock.gpr-line')) : [])"
-      :key="resource.id" :task-dataset="getActiveGprSection(resource.id)" :initial-line="resource.id.endsWith('2') ? 2 : 1"
+      :key="resource.id" :visible="!assemblingTaskScene" :task-dataset="getActiveGprSection(resource.id)" :initial-line="resource.id.endsWith('2') ? 2 : 1"
       :read-only="!manualTaskControls" :initial-x="20" style="top:auto;bottom:64px" />
     <!-- 底部状态与进度栏（仅总览模式显示） -->
-    <div v-if="agentAssembly && !activeScene" class="agent-assembly-bottom" aria-label="当前任务场景状态">
+    <div v-if="agentAssembly && !activeScene" v-show="!assemblingTaskScene" class="agent-assembly-bottom" aria-label="当前任务场景状态">
       <strong>{{ agentAssembly.targetMileage }}</strong>
       <span>中线定位完成</span>
       <span>已装配 {{ agentAssembly.resources.length }} {{ activeConstructionReview ? '项资源' : '类模型' }}</span>
       <span v-if="agentAssembly.supportRange">支护 {{ agentAssembly.supportRange.start }}—{{ agentAssembly.supportRange.end }} · {{ agentAssembly.supportRange.sections }} 个断面</span>
       <span class="agent-assembly-run">任务 {{ agentAssembly.taskId }}</span>
     </div>
-    <div class="bottom-metrics-bar" v-show="!activeScene && !agentAssembly">
+    <div class="bottom-metrics-bar" v-show="!activeScene && !agentAssembly && !assemblingTaskScene">
       <div class="mileage-progress-wrap">
         <span class="mileage-start">YK1+116</span>
         <div class="mileage-track">
@@ -338,13 +338,14 @@
       @scene-open="handleAgentSceneOpen"
       @task-workflow-open="showTaskWorkflow = true"
       @assembly-change="agentAssembly = $event"
+      @assembly-progress="assemblingTaskScene = $event"
     />
 
     <TaskWorkflowPanel :show="showTaskWorkflow" @close="showTaskWorkflow = false" @scene-reset="agentAssembly = null" />
 
     <!-- 隧道加载动画 -->
     <Transition name="tunnel-loading-fade">
-      <div v-if="tunnelLoading && !agentAssembly" class="tunnel-loading-overlay">
+      <div v-if="tunnelLoading && !agentAssembly && !assemblingTaskScene" class="tunnel-loading-overlay">
         <div class="tunnel-loading-spinner"></div>
         <div class="tunnel-loading-text">隧道模型加载中…</div>
       </div>
@@ -368,7 +369,7 @@ import { setBlastLayerVisible, blastLayerVisibility } from '@/views/tunnel-modul
 import { ref, reactive, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue';
 import {refitTaskViewport} from '@/platform/tasks/TaskViewport';
 import TEMColorBar from '@/components/SceneManagement/Colorbars/TEMColorBar.vue';
-import {getActiveTemLegend,getActiveTspLegend} from '@/modules/rock/resources';
+import {activeReviewRockLayer,getActiveTemLegend,getActiveTspLegend} from '@/modules/rock/resources';
 import { useRoute, useRouter } from 'vue-router';
 import * as Cesium from 'cesium'; // 引入 Cesium
 import { type ScreenSpaceEventHandler, ScreenSpaceEventType } from 'cesium'; // 引入事件处理器
@@ -438,6 +439,7 @@ const modelStore = useModelStore();
 const isModelViewMode = ref(false);
 const showGeophysicalVoxelWorkbench = ref(false);
 const showTaskWorkflow = ref(false);
+const assemblingTaskScene = ref(false);
 const agentAssembly = ref<{ targetMileage: string; taskId: string; taskDescription?:string; resources: Array<{ id: string; label: string }>;
   supportRange?: { start: string; end: string; sections: number; zzVa: number; zPm: number } } | null>(null);
 const activeConstructionReview = computed(() => {
@@ -456,6 +458,11 @@ const taskDrawingStyle = { left: '20px', top: 'auto', bottom: '64px', width: '28
 const reviewDrawingStyle = { ...taskDrawingStyle, width: 'var(--review-panel-width)', maxHeight: 'var(--review-drawing-height)' };
 watch([agentAssembly, activeConstructionReview],async ([scene, review], [previousScene, previousReview])=>{
   if(!scene)return
+  // The new review can publish before the sidebar receives the new assembly ID.
+  if (!review && previousReview && scene.taskId === previousScene?.taskId &&
+      constructionReview.value?.keepComparisonCamera && constructionReview.value.taskId !== scene.taskId) return
+  // The assembly status can publish its new ID one flush before the matching review.
+  if (review?.keepComparisonCamera && review.taskId !== previousReview?.taskId) return
   if (scene.taskId === previousScene?.taskId && !review && previousReview &&
       constructionReview.value?.taskId === scene.taskId && constructionReview.value.assemblyOnly) return
   if (scene.taskId === previousScene?.taskId && review && previousReview?.stepIndex === review.stepIndex &&
@@ -471,19 +478,20 @@ watch([agentAssembly, activeConstructionReview],async ([scene, review], [previou
 })
 const blastCloudVisible = computed({ get: () => blastLayerVisibility.pointcloud, set: visible => setBlastLayerVisible('pointcloud', visible) });
 const taskViewError = ref('');
-const taskViewLabels = { auto: '自动取景', station:'站位近景', geographic:'中线与地形', 'support-context':'支护与邻近围岩', overview: '整体布置', face: '掌子面', support: '支护', excavation: '三台阶', drill: '水平钻', blast: '爆破断面', fan: '轴流风机' };
+const taskViewLabels = { auto: '自动取景', station:'站位近景', geographic:'中线与地形', 'support-context':'支护与邻近围岩', overview: '整体布置', face: '掌子面', support: '支护', excavation: '三台阶', 'excavation-interior': '洞内朝掌子面', drill: '水平钻', blast: '爆破断面', fan: '轴流风机' };
 // Keep the human-operation research baseline available in development only.
 const manualTaskControls = taskManualControlsEnabled();
 const availableTaskViews = computed<TaskView[]>(() => {
   const ids = agentAssembly.value?.resources.map(resource => resource.id) ?? [];
-  return availableTaskCameraViews(ids);
+  const views = availableTaskCameraViews(ids);
+  return views.includes('excavation') ? [...views, 'excavation-interior'] : views;
 });
 async function chooseTaskView(view: TaskView) {
   try {
     if(view==='support-context'){
       const ids=agentAssembly.value?.resources.map(resource=>resource.id)??[];
       const review=planTaskVisualReview({objective:'spatial-relation',referenceScope:'near-support',focusResourceIds:ids.filter(id=>id.startsWith('support.modeler-')),questions:['支护及邻近围岩是否可辨，哪些全段参照未进入局部视图？'],userRequest:'查看支护与邻近围岩的局部空间关系'});
-      applyTaskVisualReview(review.plan.taskId);taskViewError.value='';return;
+      await applyTaskVisualReview(review.plan.taskId);taskViewError.value='';return;
     }
     const result = await executeTool('set_task_view', { view });
     let parsed: any;
@@ -520,6 +528,7 @@ const activeScene = ref<string | null>(null);
 const agentVolumeKey = computed(() => {
   if (activeScene.value) return null;
   const ids = agentAssembly.value?.resources.map(resource => resource.id) ?? [];
+  if (ids.includes('rock.reveal-interpretation')) return activeReviewRockLayer.value?.key ?? null;
   if (ids.includes('rock.geophysical-grade')) return 'geophysical_grade';
   if (ids.includes('rock.tsp-hardness')) return 'tsp_hardness';
   if (ids.includes('rock.tsp-integrity')) return 'tsp_integrity';
@@ -528,12 +537,13 @@ const agentVolumeKey = computed(() => {
   if (ids.includes('rock.tsp-ratio')) return 'tsp_ratio';
   if (ids.includes('rock.tsp-anomaly')) return 'tsp_anomaly';
   if (ids.includes('rock.tem-resistivity')) return 'tem';
+  if (ids.includes('rock.tem-resistivity-absolute')) return 'tem_absolute';
   if (ids.includes('rock.tem-water')) return 'tem_water';
   return null;
 });
 const showVolumeOverlay = computed(() => isModelViewMode.value || !!agentVolumeKey.value);
 const agentVolumeDomain=computed(()=>{void taskVolumeCutDisplay.value;return agentVolumeKey.value?getTaskVolumeDomain():undefined})
-const agentTemLegend=computed(()=>agentVolumeKey.value==='tem'?getActiveTemLegend():undefined)
+const agentTemLegend=computed(()=>!supportComparisonVisible.value&&['tem','tem_absolute'].includes(agentVolumeKey.value??'')?getActiveTemLegend():undefined)
 const agentTspType=computed(()=>supportComparisonVisible.value ? undefined : ({tsp_hardness:'hardness',tsp_integrity:'integrity',tsp_vp:'vp',tsp_vs:'vs',tsp_ratio:'ratio',tsp_anomaly:'anomaly'} as Record<string,string>)[agentVolumeKey.value??''])
 const agentTspLegend=computed(()=>agentVolumeKey.value?getActiveTspLegend(agentVolumeKey.value):undefined)
 watch(showVolumeOverlay, async visible => {
@@ -1914,7 +1924,7 @@ onBeforeUnmount(() => {
 }
 .dashboard-container {
   --review-panel-width: 280px;
-  --review-chart-height: clamp(230px, 35.42vh, 340px);
+  --review-chart-height: clamp(236px, 32vh, 312px);
   --review-drawing-height: 42vh;
 }
 .dashboard-container[data-construction-review-stage] .agent-assembly-info { width: var(--review-panel-width); }
@@ -1922,7 +1932,7 @@ onBeforeUnmount(() => {
 .agent-assembly-info--blast-review { max-height: calc(100% - var(--review-chart-height) - 156px); }
 .agent-assembly-info--hybrid-co { max-height: calc(100% - 496px); }
 .dashboard-container[data-construction-review-stage='ventilation']
-  :deep([data-ventilation-owner='ventilation.co-analysis']) { height: var(--review-chart-height) !important; }
+  :deep([data-ventilation-enhancement='chart']) { height: var(--review-chart-height) !important; }
 .dashboard-container:is([data-construction-review-stage='blast'], [data-construction-review-stage='handoff'])
   :deep([data-ventilation-owner='ventilation.co-analysis']) { display: none !important; }
 @media (min-width: 850px) and (max-width: 1250px) {
@@ -1943,7 +1953,7 @@ onBeforeUnmount(() => {
   .dashboard-container[data-construction-review-stage] .header-center { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .dashboard-container[data-construction-review-stage] .header-right { margin-right: 10px; }
   .dashboard-container[data-construction-review-stage='ventilation']
-    :deep([data-ventilation-owner='ventilation.co-analysis']) { width: clamp(310px, 34vw, 425px) !important; }
+    :deep([data-ventilation-enhancement='chart']) { width: clamp(310px, 34vw, 425px) !important; }
   .dashboard-container[data-construction-review-stage='reveal'] :deep(.tsp-legend) {
     left: calc(26px + var(--review-panel-width));
     width: min(218px, 26vw);

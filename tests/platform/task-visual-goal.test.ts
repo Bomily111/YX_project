@@ -4,6 +4,21 @@ import type {AgentTaskWorkflowStatus} from '@/platform/tasks/TaskWorkflowBridge'
 const status=():AgentTaskWorkflowStatus=>({available:true,prepared:true,taskId:'one',status:'completed',completed:2,total:2,steps:[],contextKeys:[],scenePlans:[],lastCompletedStage:{stepId:'final',assembledResourceIds:['rock.three-bench','support.test-section'],chainageRange:{start:2244,end:2244}}})
 const snapshot=(s:AgentTaskWorkflowStatus):SceneInspection=>({taskId:s.taskId!,completedSceneAvailable:true,resourceIds:[...s.lastCompletedStage!.assembledResourceIds],chainageRange:{start:2244,end:2244},issues:[],resources:[]} as unknown as SceneInspection)
 const input=(objective:VisualGoalInput['objective']='component-detail'):VisualGoalInput=>({objective,focusResourceIds:['support.test-section'],questions:['支护构件在哪里？'],userRequest:'当前任务视觉分析，查看支护细部'})
+it('requires a real shell and a separate focus component, and executes ghosting independently of the lens',()=>{
+ const s=status(),e={...snapshot(s),resources:[{id:'support.test-section',observation:{hiddenModelCount:0},
+  componentDisplay:[{component:'steel_arch',totalNodes:1},{component:'primary_concrete',totalNodes:1}]}]} as SceneInspection
+ const goal={...input('spatial-relation'),focusComponent:'steel_arch',supportGhostShell:true}
+ expect(()=>buildTaskVisualGoal(s,snapshot(s),goal)).toThrow('混凝土外壳')
+ expect(()=>buildTaskVisualGoal(s,e,{...goal,supportLens:true})).toThrow('分开')
+ expect(()=>buildTaskVisualGoal(s,e,{...goal,focusComponent:'primary_concrete'})).toThrow('非外壳')
+ const applied: Array<{lens?:boolean;ghost?:boolean}> = []
+ const c=createTaskVisualReviewController({status:()=>s,inspect:()=>e,captureView:()=>()=>{},
+  applyView:(_ids,_chainage,_view,_emphasis,_scope,_component,lens,ghost)=>{applied.push({lens,ghost})}})
+ c.plan(goal)
+ expect(applied).toEqual([])
+ c.apply('one')
+ expect(applied).toEqual([{lens:false,ghost:true}])
+})
 it('validates a lens goal and forwards it only during controlled execution',()=>{
  const s=status(),e={...snapshot(s),resources:[{id:'support.test-section',observation:{hiddenModelCount:0},
   componentDisplay:[{component:'steel_arch',totalNodes:1}]}]} as SceneInspection

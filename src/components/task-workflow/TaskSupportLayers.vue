@@ -7,7 +7,8 @@
         {{ labels[layer.component] || layer.component.replace('secondary_rebar_', '二衬钢筋 ') }}
       </label>
     </div>
-    <button type="button" data-testid="support-layers-reset" @click="reset">恢复示例显隐</button>
+    <button type="button" data-testid="support-layers-reset" @click="reset">{{ initialSupportStage ? '恢复初支阶段显示' : '恢复示例显隐' }}</button>
+    <small v-if="initialSupportStage">当前为初支阶段，二衬和二衬钢筋默认收起，可单独展开查看源单元。</small>
     <small>仅控制当前已有构件，隐藏外壳可查看内部布置。</small>
     <div v-for="section in stationedSections" :key="section.id" data-testid="support-stationed-section">
       <small>{{ section.note }}</small>
@@ -35,7 +36,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import {ref,watch} from 'vue'
+import {computed,ref,watch} from 'vue'
 import TaskSupportSectionCompare from './TaskSupportSectionCompare.vue'
 import {getTaskSupportLayers,getTestSectionSupportSummaries,setTaskSupportLayer,supportLayerRevision} from '@/modules/support/test-section-resource'
 import {SUPPORT_STATIONED_LAYOUT} from '@/modules/support/stationed-support-section'
@@ -45,6 +46,10 @@ const props=defineProps<{resourceIds:string[]}>()
 const layers=ref<ReturnType<typeof getTaskSupportLayers>>([]),error=ref('')
 const baselines=ref<ReturnType<typeof getTestSectionSupportSummaries>>([])
 const stationedSections=ref<ReturnType<typeof getTestSectionSupportSummaries>>([])
+const initialSupportStage = computed(() => {
+  void supportLayerRevision.value
+  return getTestSectionSupportSummaries(props.resourceIds).some(section => section.initialSupportStage)
+})
 const tunnelWidth=Math.max(...profile.sections[0]!.outline.map(p=>p[0]!))-Math.min(...profile.sections[0]!.outline.map(p=>p[0]!))
 const labels:Record<string,string>={primary_concrete:'初支混凝土',secondary_lining:'二次衬砌',steel_arch:'钢拱架',lattice_arch:'格栅拱架',primary_mesh:'初支钢筋网',system_anchor:'系统锚杆',lock_foot_anchor:'锁脚锚杆',advance_support:'超前支护'}
 const refresh=()=>{

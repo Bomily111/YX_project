@@ -34,7 +34,7 @@ export const nativeRockCatalog = [
 ] as const
 export const isNativeRockModel = (id: string) => nativeRockCatalog.some(item => item.id === id)
 
-export const nativeRockResources: SceneResource[] = nativeRockCatalog.map(item => {
+export function createNativeRockResource(item: typeof nativeRockCatalog[number]): SceneResource {
   let model: C.Model | undefined
   let viewer: C.Viewer | undefined
   let chainage = reference
@@ -75,7 +75,8 @@ export const nativeRockResources: SceneResource[] = nativeRockCatalog.map(item =
       metadata: { displayName: item.name, originalGeometry: !backing, placement: 'demonstration', taskReferenceChainage: chainage,
         ...(workface ? { note: backing ? '沿原网格外缘生成背部和后盖，展示新增深度 3 米。' : '历史纹理网格，来源工点与比例标定未核验；按固定统一展示比例布置。', displayScale: surfaceDisplayScale, preserveSourceAppearance: !backing } : {}) } }] : [],
   }
-})
+}
+export const nativeRockResources = nativeRockCatalog.map(createNativeRockResource)
 
 export function nativeRockModels(ids: readonly string[]) {
   return nativeRockResources.filter(resource => ids.includes(resource.id) || resource.id === WORKFACE_SURFACE_ID && ids.includes(WORKFACE_BACKING_ID))

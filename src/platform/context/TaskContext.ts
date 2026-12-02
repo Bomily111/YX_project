@@ -13,6 +13,8 @@ export interface TaskContext {
   targetState?: string
   /** Nominal test-section support length; original 1 m units remain unchanged. */
   supportLengthM?: number
+  /** Derived by the stage planner from the assembled excavation and support. */
+  initialSupportStage?: boolean
   time?: { start?: string; end?: string }
   constraints?: { maxLoadMb?: number; minFps?: number }
 }

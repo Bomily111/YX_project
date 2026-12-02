@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import * as C from 'cesium'
 import { expect, it } from 'vitest'
-import { assembleStationedSupport, SUPPORT_REFERENCE_METADATA } from '@/modules/support/stationed-support-section'
+import { assembleStationedSupport, extractSupportShell, supportShellNodes, SUPPORT_REFERENCE_METADATA } from '@/modules/support/stationed-support-section'
 import { modelerSupportCatalog } from '@/modules/support/modeler-resources'
 
 const reference = JSON.parse(readFileSync(`public${SUPPORT_REFERENCE_METADATA}`, 'utf8')).metadata.support_segments
@@ -13,6 +13,28 @@ const read = (type: string) => {
   return {source,section}
 }
 const binaryStart = (bytes:Uint8Array) => 20+new DataView(bytes.buffer).getUint32(12,true)
+
+it('keeps only original shell meshes and transforms in the ghost overlay scene', () => {
+  const { source, section } = read('ZZ-IVb')
+  for (const full of [source, section.bytes]) {
+    const shell = extractSupportShell(full.buffer)
+    const json = JSON.parse(new TextDecoder().decode(shell.subarray(20, binaryStart(shell))))
+    const meshes: number[] = []
+    const visit = (index: number, inShell: boolean) => {
+      const node = json.nodes[index]
+      const inside = inShell || supportShellNodes.some(name => name === node.name)
+      if (node.mesh !== undefined) {
+        expect(inside).toBe(true)
+        meshes.push(node.mesh)
+      }
+      for (const child of node.children ?? []) visit(child, inside)
+    }
+    for (const root of json.scenes[0].nodes) visit(root, false)
+    expect(meshes.length).toBeGreaterThan(0)
+    expect(json.nodes.some((node: { name?: string }) => node.name === 'steelArchArrayGroup')).toBe(false)
+    expect(Buffer.compare(shell.subarray(binaryStart(shell)), full.subarray(binaryStart(full)))).toBe(0)
+  }
+})
 
 it('keeps ZZ-Va spacing across metre seams and reuses the original geometry buffers', () => {
   const {source,section} = read('ZZ-Va')

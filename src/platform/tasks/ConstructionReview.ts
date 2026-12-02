@@ -1,22 +1,28 @@
+import type { AirObservations } from './BlastAirReview'
 import { readonly, shallowRef } from 'vue'
 import type { ReviewWorkfaceView, TaskView } from './TaskCameraView'
 import { WORKFACE_SURFACE_ID } from '@/modules/rock/native-model-resources'
 
 const blastReview = ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis'] as const
-const geologyReview = (support: string) => ['rock.three-bench', support, 'blast.design-data', 'rock.tsp-integrity']
+const geologyReview = (support: string) => ['rock.three-bench', support, 'blast.design-data', 'rock.reveal-interpretation']
+
+export const geologyReviewRequest = '做一次 YK2+244 班组交底演练。假设这轮挖完后，前面露出的岩面和原先预计的不一样。先看掌子面、围岩和爆后断面，再在同一位置对照 ZZ-IVb 与 ZZ-Va 初支。最后用计算示例看上台阶初支后、中台阶开挖后拱脚应力和拱顶位移怎么变，说清下一班还要核对哪些资料。'
+export const blastHandoffReviewRequest = '在 YK4+000 做爆后排烟与出渣交接。结合断面、风机和制冷站，对照不同风量下的气体、粉尘和开不开制冷时的温度，再演示两辆出渣设备的位置，说清交接还差哪些现场记录。'
 
 export const constructionReviews = {
   'geology-change': {
-    title: '地质揭示后的开挖与支护变更复核',
+    title: '这轮挖完后，开挖和支护怎么调整？',
     mileage: 'YK2+244',
     source: '杉阳隧道案例',
     sourceUrl: 'https://www.tunnelling.cn/PLibrary/PLibraryTechnicalDetail.aspx?Tech=7058',
-    limit: '岩面、解释体、开挖及初支为示意装配。影响范围以现场揭示编录和正式方案为据。',
+    limit: '岩面、点云、开挖及初支为示意参照。实际影响范围与方案版本以本循环现场记录及正式变更为据。',
     steps: [
-      { key: 'workface', label: '观察掌子面岩面', detail: '用既有纹理网格观察岩面起伏和邻近岩壁。源工点和比例尚未核验，现场揭示须另查本循环编录。', ids: [WORKFACE_SURFACE_ID], view: 'face' },
-      { key: 'reveal', label: '揭示与影响范围', detail: '以 TSP 完整性解释体和三台阶开挖基准观察空间关系。从循环设计图确认待比对字段，实际影响界线和分部范围待掌子面编录划定。', ids: geologyReview('support.test-section-zz-ivb'), view: 'overview' },
-      { key: 'baseline', label: '复核原支护版本', detail: '在同一开挖基准后方展示原版 ZZ-IVb 支护单元排列。三台阶保留为比对基准，待核对原施工方案和循环记录。', ids: geologyReview('support.test-section-zz-ivb'), view: 'support' },
-      { key: 'candidate', label: '复核拟变更版本', detail: '在同一展示区间换装 ZZ-Va，对照初支构造。开挖差异和审批状态待核验。', ids: geologyReview('support.test-section'), view: 'support' },
+      { key: 'workface', label: '观察掌子面岩面', detail: '先看挖到头的岩面和两侧岩壁。当前岩面是历史模型，实际露出了什么要对照这轮的现场照片和地质记录。', ids: [WORKFACE_SURFACE_ID], view: 'face' },
+      { key: 'reveal', label: '揭示与影响范围', detail: '把前方岩体的预报范围和三台阶放在一起，看看变化线索离作业面有多远。实际影响到哪一段，要由现场记录确认。', ids: geologyReview('support.test-section-zz-ivb'), view: 'overview' },
+      { key: 'opening-profile', label: '看爆后断面和开挖图', detail: '用 YK1+346 的三维点云示例看挖完后的轮廓，用二维图找本轮要核对的进尺和断面字段。YK2+244 的断面与开挖记录待补。', ids: ['blast.effect', 'blast.design-data'], view: 'blast' },
+      { key: 'baseline', label: '复核原支护版本', detail: '先看原来准备采用的 ZZ-IVb。保留三台阶作为位置参照，记下钢架和锚杆在模型里的布置。', ids: geologyReview('support.test-section-zz-ivb'), view: 'support' },
+      { key: 'candidate', label: '复核拟变更版本', detail: '在同一段换成拟采用的 ZZ-Va，对照钢架和锚杆。交接时补查本轮开挖记录、掌子面照片和编录、两版支护图，以及变更单和审批状态。', ids: geologyReview('support.test-section'), view: 'support' },
+      { key: 'response', label: '查看分步响应', detail: '在有计算结果的代表断面比较两施工步的竖向应力和拱顶沉降。查看后方初支与近掌子面的拱部、侧墙跟进。', ids: ['rock.three-bench', 'support.test-section-zz-ivb'], view: 'overview' },
     ],
   },
   'blast-handoff': {
@@ -27,7 +33,7 @@ export const constructionReviews = {
     limit: '点云、风机和 CO 曲线为独立来源的示意参照。',
     steps: [
       { key: 'blast', label: '爆后断面', detail: '定位爆后点云，以工段设计围岩分级作空间参照。起爆时刻及本循环断面编号待施工记录确认。', ids: blastReview, view: 'blast' },
-      { key: 'ventilation', label: '排烟与监测', detail: '定位洞顶射流风机，并读取已有 CO 模拟曲线。现场启风时间、实测点位和时钟配准待补，模拟时轴保持独立。', ids: blastReview, view: 'fan' },
+      { key: 'ventilation', label: '排烟与监测', detail: '定位风机，按模拟时刻观察 CO 沿程浓度。可切换独立的近似热场和制冷站示意。现场启风时间、实测点位和时钟配准待补。', ids: blastReview, view: 'fan' },
       { key: 'handoff', label: '出渣交接', detail: '回看断面与排烟布置，交接前待关联同循环通风记录、现场检测和班组签认。出渣安排和交接状态均待确认。', ids: blastReview, view: 'overview' },
     ],
   },
@@ -55,6 +61,8 @@ export type ReviewSupportComponent = typeof reviewSupportComponents[number]['key
 export type ReviewSupportVersion = 'baseline' | 'candidate'
 export type ReviewSupportEvidence = Partial<Record<ReviewSupportVersion, readonly string[]>>
 export type ConstructionReviewSelection = ConstructionReviewNode & {
+  airObservations?: AirObservations
+  geologyStation?: number
   references: readonly ConstructionReviewReference[]
   assemblyOnly?: boolean
   restoreAssemblyView?: () => void
@@ -66,6 +74,7 @@ export type ConstructionReviewSelection = ConstructionReviewNode & {
   supportEvidence?: ReviewSupportEvidence
   supportComponent?: ReviewSupportComponent
   supportDetailView?: boolean
+  keepComparisonCamera?: boolean
   workfaceView?: ReviewWorkfaceView
 }
 
@@ -112,8 +121,10 @@ const nodeCommands = {
   'geology-change': [
     ['workface', /^(回看|查看|观察|切回|切到|复核)掌子面(岩面|近景)?$/],
     ['reveal', /^(回看|查看|切回|切到|复核)揭示(与影响范围)?$/],
+    ['opening-profile', /^(回看|查看|切回|切到|复核)爆后断面(和开挖图)?$/],
     ['baseline', /^(回看|查看|切回|切到|复核)原支护(版本)?$/],
     ['candidate', /^(回看|查看|切到|复核)拟变更(支护)?(版本)?$/],
+    ['response', /^(回看|查看|切到|比较)(分步响应|施工步响应|断面应力)$/],
   ],
   'blast-handoff': [
     ['blast', /^(回看|查看|切回|切到|复核)爆后断面$/],
@@ -128,7 +139,9 @@ export function resolveConstructionReviewRequest(request: string, current: Const
   const kinds = (Object.keys(constructionReviews) as ConstructionReviewKind[]).filter(kind => {
     const review = constructionReviews[kind]
     return text.includes(review.title) || (kind === 'geology-change'
-      ? /地质揭示|掌子面揭示/.test(text) && /开挖/.test(text) && /支护/.test(text) && /变更|复核/.test(text)
+      ? (/地质揭示|掌子面揭示/.test(text) && /开挖/.test(text) && /支护/.test(text) && /变更|复核/.test(text))
+        || (/岩面.{0,12}(?:不一样|有变化)/.test(text) && /开挖|爆后断面|爆后点云/.test(text) &&
+          /支护|初支/.test(text) && /交底|复核|对照/.test(text))
       : /爆后|起爆后/.test(text) && /排烟/.test(text) && /出渣/.test(text) && /交接|复盘/.test(text))
   })
   if (kinds.length === 1) {
@@ -170,7 +183,8 @@ export function resolveConstructionReviewRequest(request: string, current: Const
     }
   }
   if (/^(继续复核|下一步复核|下一步|上一项|下一项)$/.test(phrase)) {
-    return { kind: current.kind, stepIndex: current.stepIndex + (phrase.startsWith('上一') ? -1 : 1), start: false }
+    const stepIndex = current.stepIndex + (phrase.startsWith('上一') ? -1 : 1)
+    return { kind: current.kind, stepIndex: !phrase.startsWith('上一') && steps[stepIndex]?.key === 'response' ? steps.length : stepIndex, start: false }
   }
   const key = nodeCommands[current.kind].find(([, rule]) => rule.test(phrase))?.[0]
   const stepIndex = steps.findIndex(step => step.key === key)

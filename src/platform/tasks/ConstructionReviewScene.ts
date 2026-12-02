@@ -29,7 +29,7 @@ export function focusConstructionReview(viewer: C.Viewer, selection: Constructio
   else focusTaskCamera(viewer, ids, anchor, view)
 }
 
-function captureReviewCamera(viewer: C.Viewer) {
+export function captureReviewCamera(viewer: C.Viewer) {
   const camera = viewer.camera
   const destination = C.Cartesian3.clone(camera.positionWC)
   const orientation = { direction: C.Cartesian3.clone(camera.directionWC), up: C.Cartesian3.clone(camera.upWC) }
@@ -179,11 +179,12 @@ export function installConstructionReviewPresentation(
   const restoreVolumeDomain = comparison ? suspendTaskVolumeDomain(viewer) : undefined
   models.forEach(tintSupportForFocus)
   const fanDetail = step.key === 'ventilation'
+  const profileReview = step.key === 'opening-profile'
   const backgroundCloud = fanDetail ? getBlastModel() as C.Model | undefined : undefined
   const cloudWasVisible = backgroundCloud?.show
   if (backgroundCloud) backgroundCloud.show = false
   const restoreGradeLabels = selection.kind === 'blast-handoff' ? suspendReviewGradeLabels(viewer, step.key === 'blast') : undefined
-  const displayedRole = step.key === 'blast' ? 'blast-cloud' : fanDetail ? 'jet-fan' : undefined
+  const displayedRole = step.view === 'blast' ? 'blast-cloud' : fanDetail ? 'jet-fan' : undefined
   const references = selection.references.filter(reference => !displayedRole || reference.role === displayedRole)
   const entities: C.Entity[] = []
   const entityRoles = new Map<C.Entity, ReviewReferenceRole>()
@@ -258,7 +259,7 @@ export function installConstructionReviewPresentation(
         { position: end, text: commonPrefix ? endText.slice(endText.lastIndexOf('+')) : endText },
       ])
       position = C.Cartesian3.midpoint(position, end, new C.Cartesian3())
-    } else if (selection.kind === 'blast-handoff') {
+    } else if (selection.kind === 'blast-handoff' || profileReview) {
       const model = reference.role === 'blast-cloud' ? getBlastModel() : getActiveJetFan()
       if (!model?.ready) continue
       modelRoles.set(model, reference.role)
@@ -300,7 +301,7 @@ export function installConstructionReviewPresentation(
       surveyPoints.forEach((point, index) => line(`construction-review-station-tick-${index}`, [endpoints[index]!,
         C.Cartesian3.fromDegrees(point!.longitude, point!.latitude, point!.height + 1.3)], cyan, 2))
       label('construction-review-station-gap-label', C.Cartesian3.midpoint(endpoints[0]!, endpoints[1]!, new C.Cartesian3()),
-        `展示里程相差 ${gap} m`, cyan, 20)
+        `展示里程相差 ${gap} m`, cyan, -28)
     }
   }
   const setAnnotations = (visible: boolean) => {
@@ -402,6 +403,12 @@ export function installConstructionReviewPresentation(
     cancelPick = stop
     viewer.scene.requestRender()
   }, C.ScreenSpaceEventType.LEFT_CLICK)
+  const profileModel = profileReview ? getBlastModel() : undefined
+  const blastLayers = profileModel ? { ...blastLayerVisibility } : undefined
+  if (blastLayers) {
+    setBlastLayerVisible('holes', false)
+    setBlastLayerVisible('pointcloud', true)
+  }
   setAnnotations(selection.sceneAnnotations !== false)
   const dispose = () => {
     cancelPick?.()
@@ -418,6 +425,10 @@ export function installConstructionReviewPresentation(
     restoreStyle()
     restoreVolumeDomain?.()
     if (backgroundCloud && !backgroundCloud.isDestroyed() && cloudWasVisible !== undefined) backgroundCloud.show = cloudWasVisible
+    if (blastLayers && getBlastModel() === profileModel && profileModel?.ready) {
+      setBlastLayerVisible('holes', blastLayers.holes)
+      setBlastLayerVisible('pointcloud', blastLayers.pointcloud)
+    }
     restoreGradeLabels?.()
     if (viewer.isDestroyed()) return
     entities.forEach(entity => viewer.entities.remove(entity))

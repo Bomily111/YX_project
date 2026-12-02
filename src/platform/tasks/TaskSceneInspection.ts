@@ -8,6 +8,7 @@ import type { ResourceRegistry } from '@/platform/resources/ResourceRegistry'
 import type { ResourceRuntimeState } from '@/platform/resources/ResourceManager'
 import { inspectTaskSphereViewport } from './TaskViewport'
 import {supportFocusLensState} from './SupportFocusLens'
+import {supportGhostShellState} from './SupportGhostShell'
 
 /** Snapshot only: no loads, renders, camera writes or geometry modifications. */
 export function inspectTaskScene(status: AgentTaskWorkflowStatus, registry: ResourceRegistry,
@@ -41,7 +42,7 @@ export function inspectTaskScene(status: AgentTaskWorkflowStatus, registry: Reso
     ))).filter(value => value !== '{}'))]
     let unobserved = 0, ready = 0, hidden = 0, pending = 0
     const spheres: C.BoundingSphere[] = []
-    const displayStyles:Array<{targetId:string;show:boolean;colorRgba:number[]|null;colorBlendMode:C.Model['colorBlendMode'];colorBlendAmount:number;focusLens:ReturnType<typeof supportFocusLensState>}>=[]
+    const displayStyles:Array<{targetId:string;show:boolean;colorRgba:number[]|null;colorBlendMode:C.Model['colorBlendMode'];colorBlendAmount:number;focusLens:ReturnType<typeof supportFocusLensState>;ghostShell:ReturnType<typeof supportGhostShellState>}>=[]
     const components=new Map<string,{component:string;visibleNodes:number;totalNodes:number;generatedGeometryAvailable:boolean}>()
     const componentSources=new Map<string,{spacings:Set<number>;offsets:Set<number>;segments:Set<number>}>()
     const componentPoints=new Map<string,C.Cartesian3[]>()
@@ -52,7 +53,7 @@ export function inspectTaskScene(status: AgentTaskWorkflowStatus, registry: Reso
       if (object.show === false) hidden++
       if (!object.ready) { pending++; continue }
       ready++
-      displayStyles.push({targetId:target.id,show:object.show,colorRgba:object.color?Array.from(C.Color.pack(object.color,[])):null,colorBlendMode:object.colorBlendMode,colorBlendAmount:object.colorBlendAmount,focusLens:supportFocusLensState(object)})
+      displayStyles.push({targetId:target.id,show:object.show,colorRgba:object.color?Array.from(C.Color.pack(object.color,[])):null,colorBlendMode:object.colorBlendMode,colorBlendAmount:object.colorBlendAmount,focusLens:supportFocusLensState(object),ghostShell:supportGhostShellState(object)})
       if(Array.isArray(target.metadata?.groups))for(const group of target.metadata.groups){
         if(typeof group?.component!=='string'||typeof group?.name!=='string')continue
         const node=read(()=>object.getNode(group.name),undefined)

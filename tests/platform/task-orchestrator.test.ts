@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { advancePlatformTask, orchestratePlatformTask } from '@/ai-agent/TaskOrchestrator'
+import { advancePlatformTask, dispatchValidatedWorkflow, orchestratePlatformTask } from '@/ai-agent/TaskOrchestrator'
 import type { AgentTaskWorkflowStatus, TaskWorkflowController } from '@/platform/tasks/TaskWorkflowBridge'
 
 const status = (completed: number, state: string): AgentTaskWorkflowStatus => ({
@@ -74,5 +74,20 @@ describe('goal-driven platform dispatch', () => {
       { kind: 'quality-check', input: { description: '检查支护' } })
     expect(stalled.reason).toContain('没有推进')
     expect(executeNext).toHaveBeenCalledOnce()
+  })
+
+  it('reports the completed stage and stops if the task changes during its preview', async () => {
+    let current = status(0, 'ready')
+    const executeNext = vi.fn(async () => (current = status(1, 'ready')))
+    const controller = { getStatus: () => current, executeNext } as unknown as TaskWorkflowController
+    const observed: string[] = []
+    const outcome = await dispatchValidatedWorkflow(controller, current, async (phase, step) => {
+      observed.push(`${phase}:${step.stepId}`)
+      if (phase === 'done') current = { ...status(0, 'ready'), taskId: 'replacement' }
+    })
+    expect(observed).toEqual(['running:rock', 'done:rock'])
+    expect(executeNext).toHaveBeenCalledOnce()
+    expect(outcome.ok).toBe(false)
+    expect(outcome.reason).toContain('任务状态已变化')
   })
 })

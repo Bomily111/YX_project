@@ -27,7 +27,7 @@ import { nativeRockCatalog, isNativeRockModel, isWorkfaceResource } from '@/modu
 
 /** 只允许现有四类可展示资产进入智能体的场景编排，不能把任意路径当作资源加载。 */
 export const SCENE_EXPLORATION_RESOURCES = [
-  'rock.design-grade', 'rock.geophysical-grade', 'rock.tsp-hardness',
+  'rock.design-grade', 'rock.geophysical-grade', 'rock.tsp-hardness', 'rock.reveal-interpretation',
   'rock.tsp-integrity', 'rock.tsp-vp', 'rock.tsp-vs', 'rock.tsp-ratio',
   'rock.tsp-anomaly', 'rock.tem-resistivity', 'rock.tem-resistivity-absolute', 'rock.tem-water',
   'support.scene', 'blast.effect', 'blast.design-data',
@@ -126,7 +126,8 @@ function compatibleAssembly(ids: readonly string[]): boolean {
   if (uniqueIds.size !== ids.length) return false
   if (ids.some(isThreeBenchResourceId) && (ids.includes('rock.tsp-integrity') || ids.includes('blast.design-data'))) {
     return ids.filter(isTestSupportId).length <= 1 &&
-      ids.every(id => id === 'rock.tsp-integrity' || id === 'blast.design-data' || isThreeBenchResourceId(id) || isTestSupportId(id))
+      ids.filter(id => id === 'rock.tsp-integrity' || id === 'rock.reveal-interpretation').length <= 1 &&
+      ids.every(id => id === 'rock.tsp-integrity' || id === 'rock.reveal-interpretation' || id === 'blast.design-data' || isThreeBenchResourceId(id) || isTestSupportId(id))
   }
   if (ids.includes('ventilation.co-analysis') && ids.includes('blast.effect')) {
     return ids.every(id => id === 'ventilation.co-analysis' || id === 'blast.effect' || id === 'rock.design-grade' || id === JET_FAN_ID)
@@ -208,7 +209,11 @@ function stageTask(task: TaskContext, resources: readonly SceneResource[], stage
   const current = resources[index]
   const base = sceneStageTask(task, current, targetChainage)
   const selected = stageResources(stages, index)
-  return selected.length > 1 ? { ...base, targetTypes: selected.map((resource) => resource.module) } : base
+  return {
+    ...base,
+    targetTypes: selected.length > 1 ? selected.map(resource => resource.module) : base.targetTypes,
+    initialSupportStage: selected.some(resource => isThreeBenchResourceId(resource.id)),
+  }
 }
 
 export async function waitForModelReady(
@@ -428,6 +433,16 @@ export function createSceneExplorationExecutor(
       async (context) => {
         const loadContext = typeof options.loadContext === 'function'
           ? options.loadContext(context) : options.loadContext
+        if (finalize && loadContext.viewer.scene && loadContext.viewer.container) {
+          const requestRender = () => loadContext.viewer.scene.requestRender()
+          const targets = registry.require(resource.id).getEnhanceTargets?.() ?? []
+          await Promise.all(targets.map(({ object }) => {
+            const model = object as Cesium.Model | undefined
+            if (model?.readyEvent && typeof model.ready === 'boolean') return waitForModelReady(model, requestRender)
+          }))
+          if (resource.id === 'blast.effect') await waitForBlastModel(loadContext.viewer)
+          if (isFacePhotoResource(resource.id)) await waitForSceneEntitiesReady(loadContext.viewer)
+        }
         const retainedSupport = stageResources(assemblyStages, index)
           .find(item => item.id.startsWith('support.modeler-') || item.id === ALTERNATING_SUPPORT_ID)
         const rollback = finalize ? undefined : await focusScene(resource, loadContext.viewer, retainedSupport)

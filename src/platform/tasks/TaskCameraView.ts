@@ -1,4 +1,5 @@
 import {supportContextSphere} from './SupportContextView'
+import { excavationInteriorPose } from './ExcavationSectionFrame'
 import * as C from 'cesium'
 import { readonly, ref } from 'vue'
 import { chainageService } from '@/platform/coordinates/ChainageService'
@@ -15,7 +16,7 @@ import {getTaskVolumeDomain} from './TaskVolumeCut'
 import {isNativeRockModel, nativeRockModels, isWorkfaceResource} from '@/modules/rock/native-model-resources'
 import { AXIAL_FAN_ID, AXIAL_FAN_DUCT_ID, JET_FAN_ID, getActiveAxialFan, getActiveAxialFanDuct, getAxialFanPlacement, getActiveJetFan, getJetFanPlacement } from '@/modules/ventilation/axial-fan-resource'
 export const isFanViewResource = (id: string) => id === AXIAL_FAN_ID || id === AXIAL_FAN_DUCT_ID || id === JET_FAN_ID
-export const taskViews = ['overview', 'geographic', 'support-context', 'face', 'support', 'excavation', 'drill', 'blast', 'fan'] as const
+export const taskViews = ['overview', 'geographic', 'support-context', 'face', 'support', 'excavation', 'excavation-interior', 'drill', 'blast', 'fan'] as const
 export type TaskView = typeof taskViews[number]
 export function availableTaskCameraViews(ids:readonly string[]):TaskView[]{
  return ['overview',...(ids.length?['geographic' as const]:[]),...(ids.some(id=>['rock.tsp-hardness','rock.tsp-integrity'].includes(id))&&ids.some(id=>id.startsWith('support.modeler-'))?['support-context' as const]:[]),...(ids.some(isFacePhotoResource)||ids.some(isWorkfaceResource)?['face' as const]:[]),...(ids.some(id=>id.startsWith('support.modeler-')||id==='support.test-section'||id.startsWith('support.test-section-'))?['support' as const]:[]),...(ids.some(isThreeBenchResourceId)?['excavation' as const]:[]),...(ids.includes('rock.advance-drill')?['drill' as const]:[]),...(ids.includes('blast.effect')?['blast' as const]:[]),...(ids.some(isFanViewResource)?['fan' as const]:[])]
@@ -102,6 +103,19 @@ export function excavationHandoverOffset(heading:number, radius:number) {
 export function focusTaskCamera(viewer: C.Viewer, ids: readonly string[], chainage: number, view: TaskView,componentFocus?:{resourceId:string;component:string}): void {
   const station = chainageService.positionWithHeadingAt(chainage)
   if (!station) throw new Error('当前任务里程不在中线范围内')
+  if (view === 'excavation-interior') {
+    const excavation = ids.some(isThreeBenchResourceId) ? getActiveThreeBenchModel() : undefined
+    if (!excavation?.ready) throw Error('洞内朝掌子面取景需要已装配的三台阶')
+    const pose = excavationInteriorPose(excavation.modelMatrix)
+    viewer.camera.cancelFlight()
+    viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
+    viewer.camera.setView(pose)
+    // A sphere fit on the next panel resize would move the observer outside the bore.
+    clearTaskViewportTarget(viewer)
+    selection.value = view
+    viewer.scene.requestRender()
+    return
+  }
   if (view === 'fan') {
     if (!ids.some(isFanViewResource)) throw Error('当前任务未装配风机')
     focusAxialFanCamera(viewer, ids.includes(JET_FAN_ID))
@@ -146,7 +160,7 @@ export function focusTaskCamera(viewer: C.Viewer, ids: readonly string[], chaina
     const duct = ids.includes(AXIAL_FAN_DUCT_ID) ? getActiveAxialFanDuct() : undefined
     if (duct?.ready) spheres.push(duct.boundingSphere)
     spheres.push(...nativeRockModels(ids).filter(model => model.ready).map(model => model.boundingSphere))
-    const volumeDomain=ids.some(id=>/^rock\.(tsp-|tem-|geophysical-grade)/.test(id))?getTaskVolumeDomain():undefined
+    const volumeDomain=ids.some(id=>/^rock\.(tsp-|tem-|geophysical-grade|reveal-interpretation)/.test(id))?getTaskVolumeDomain():undefined
     if(volumeDomain)spheres.push(volumeDomain.sphere)
     const solid = ids.some(isThreeBenchResourceId) ? getActiveThreeBenchModel() : undefined
     if (solid?.ready) spheres.push(solid.boundingSphere)
@@ -166,7 +180,7 @@ export function focusTaskCamera(viewer: C.Viewer, ids: readonly string[], chaina
   if (!spheres.length) throw new Error('当前任务没有可聚焦的该类模型；未修改视角')
   const sphere = C.BoundingSphere.fromBoundingSpheres(spheres)
   const handover = view === 'overview' && ids.some(isThreeBenchResourceId) && ids.some(id => id.startsWith('support.test-section'))
-  const geophysical = ids.some(id=>!isNativeRockModel(id)&&/^rock\.(tsp-|tem-|geophysical-grade)/.test(id))
+  const geophysical = ids.some(id=>!isNativeRockModel(id)&&/^rock\.(tsp-|tem-|geophysical-grade|reveal-interpretation)/.test(id))
   const offset = handover && !geophysical ? excavationHandoverOffset(station.heading,sphere.radius)
     : view === 'blast' ? blastViewOffset('persp') : new C.HeadingPitchRange(
       station.heading + (handover ? 1.03 : view==='face'&&workfaceSurface ? -.2 : view === 'face' || view === 'drill' ? Math.PI - 0.3 : view==='excavation'?-1.02:0.85), view==='excavation'?-.6:view==='face'&&workfaceSurface?-.1:-0.3,

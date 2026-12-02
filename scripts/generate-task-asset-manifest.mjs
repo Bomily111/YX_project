@@ -10,6 +10,8 @@ const modelerTypes = ['ZZ-II', 'ZZ-III', 'ZZ-IIIx', 'ZZ-IVa', 'ZZ-IVb', 'ZZ-IVc'
 const paths = [
   '/data/geophysical_grade/fused_rock_grade_2345.json',
   '/data/geophysical_grade/fused_rock_grade_2345_volume.png',
+  '/data/geophysical_grade/metadata.json',
+  '/data/tsp_actual/tsp_feature_layer.json',
   '/data/tsp_actual/hardness.json', '/data/tsp_actual/hardness_volume.png',
   '/data/tsp_actual/integrity.json', '/data/tsp_actual/integrity_volume.png',
   ...['vp', 'vs', 'vp_vs_ratio', 'tsp_anomaly'].flatMap(name =>
@@ -29,6 +31,7 @@ const paths = [
     `/data/tunnel/tunnel${String(index).padStart(3, '0')}.glb`),
   '/data/blast/blast_effect.glb',
   '/data/tunnel/三台阶.glb',
+  '/data/rock/yk2250-bench-response.json',
   '/data/blast/blast-design.json',
   '/data/ahd/ahd1/2320835.glb', '/data/ahd/ahd2/2336197.glb',
   '/data/GPR_new/output/radargram_line1.json', '/data/GPR_new/output/radargram_line2.json',
@@ -44,6 +47,7 @@ const paths = [
     'transient_fan_ramp_up.json', 'transient_fan_oscillation.json',
     'transient_damper_close.json', 'transient_fan_shutdown.json', 'transient_combined.json',
     'cfd_transient_index.json', 'transient_thermal_monitors.json',
+    'yk4000-cooling-comparison.json', 'yk4000-return-air-comparison.json',
     ...[0, 100, 200, 300, 400, 600, 800, 1000].map(time => `cfd_transient_t${time}s.json`),
     'mid_tunnel_contour.png', 'axial_temperature_profile.png', 'cross_section_contours.png',
   ].map(name => `/data/ventilation/${name}`),

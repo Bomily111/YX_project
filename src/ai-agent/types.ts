@@ -34,10 +34,19 @@ export interface TextBlock {
 
 export type ContentBlock = TextBlock | ToolUseBlock
 
+export type AssemblyProgress =
+  | { phase: 'review'; title: string; detail: string }
+  | { phase: 'plan'; objective: string; mileage: string; resources: { resourceId: string; reason: string }[] }
+  | { phase: 'running' | 'done'; stepId: string }
+
+export interface ToolExecutionContext {
+  onAssemblyProgress?: (progress: AssemblyProgress) => void
+}
+
 export interface ToolRegistration {
   module: string
   tool: AgentTool
-  executor: (input: Record<string, any>) => Promise<string>
+  executor: (input: Record<string, any>, context?: ToolExecutionContext) => Promise<string>
 }
 
 export interface AgentContext {
