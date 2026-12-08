@@ -4,6 +4,7 @@ import type { SceneResource } from '@/platform/resources/types'
 import type { TaskContext } from '@/platform/context/TaskContext'
 import { getFocusedTunnelSegment, getTunnelGlbSegment } from '@/utils/Common/DrawLine'
 import { excavationRelativeOffsets } from '@/platform/tasks/excavation-relative-offset'
+import { reviewSupplyDuct } from './supply-duct-layout'
 
 export const AXIAL_FAN_ID = 'ventilation.axial-fan'
 export const AXIAL_FAN_DUCT_ID = 'ventilation.axial-fan-duct'
@@ -22,20 +23,28 @@ function fanPlacement(task: TaskContext, ceiling = false) {
   const offsets = ceiling ? excavationRelativeOffsets(task.description) : []
   if (offsets.length > 1) throw Error('请明确洞顶风机相对开挖基准的唯一位置')
   const relative = offsets[0]
-  const chainage = task.chainageRange.start + (relative ? Number(relative[2]) * (relative[1] === '后方' ? -1 : 1) : 0)
-  const station = chainageService.positionWithHeadingAt(chainage)
+  const supplyInlet = !ceiling && task.chainageRange.start === 4000 && task.description.startsWith('爆后排烟与出渣交接复盘')
+  const chainage = supplyInlet ? reviewSupplyDuct.upstream - reviewSupplyDuct.fanToDuctEndM
+    : task.chainageRange.start + (relative ? Number(relative[2]) * (relative[1] === '后方' ? -1 : 1) : 0)
+  const station = chainageService.positionWithHeadingAt(supplyInlet ? reviewSupplyDuct.upstream : chainage)
   if (!station) throw Error('轴流风机展示位置须在 YK 中线范围内')
   const descending = /(?:向|朝|沿|顺).{0,6}里程(?:减小|减少|降低|递减)|小里程方向/.test(task.description)
   const heading = station.heading + (descending ? Math.PI : 0)
   const geographicLeft = new C.Cartesian3(-Math.cos(station.heading), Math.sin(station.heading), 0)
-  const offset = C.Cartesian3.multiplyByScalar(geographicLeft, ceiling ? 0 : 2.1, new C.Cartesian3())
+  const offset = C.Cartesian3.multiplyByScalar(geographicLeft, ceiling ? 0 : supplyInlet ? -reviewSupplyDuct.lateral : 2.1, new C.Cartesian3())
+  if (supplyInlet) {
+    // Anchor the exported hose outlet in the same ENU frame as the long duct inlet.
+    offset.x -= Math.sin(heading) * reviewSupplyDuct.fanToDuctEndM
+    offset.y -= Math.cos(heading) * reviewSupplyDuct.fanToDuctEndM
+  }
   const rotation = C.Matrix3.fromColumnMajorArray([
     -Math.cos(heading), Math.sin(heading), 0, 0, 0, 1, Math.sin(heading), Math.cos(heading), 0,
   ])
-  const base = C.Cartesian3.fromDegrees(station.longitude, station.latitude, station.height + (ceiling ? 7.1 : .15))
+  const base = C.Cartesian3.fromDegrees(station.longitude, station.latitude,
+    station.height + (ceiling ? 7.1 : supplyInlet ? reviewSupplyDuct.height - outlet.y : .15))
   const matrix = C.Matrix4.multiply(C.Transforms.eastNorthUpToFixedFrame(base),
     C.Matrix4.fromRotationTranslation(rotation, offset), new C.Matrix4())
-  return { matrix, chainage, heading, descending }
+  return { matrix, chainage, heading, descending, supplyInlet }
 }
 
 function markerPoints(matrix: C.Matrix4) {
@@ -48,6 +57,7 @@ const markerLabel = (descending: boolean) => ({
 })
 
 export const getActiveAxialFan = () => model
+export const getAxialFanAnnotation = () => directionMarker
 export const getAxialFanPlacement = () => placement
 let duct: C.Model | undefined
 let ductOwner: C.Viewer | undefined
@@ -85,9 +95,9 @@ export const axialFanResource: SceneResource = {
     const positions = markerPoints(next.matrix)
     const color = C.Color.fromCssColorString('#ffd384')
     try {
-      directionMarker = viewer.entities.add({ position: positions[1],
+      directionMarker = viewer.entities.add({ name: '施工轴流送风机', position: positions[1],
         polyline: { positions, width: 6, arcType: C.ArcType.NONE, material: new C.PolylineArrowMaterialProperty(color) },
-        label: { text: '出风端 · 风筒接口', font: '600 14px "Microsoft YaHei", sans-serif', fillColor: color,
+        label: { text: next.supplyInlet ? '施工轴流风机 · 出风端' : '出风端 · 风筒接口', font: '600 14px "Microsoft YaHei", sans-serif', fillColor: color,
           showBackground: true, backgroundColor: C.Color.fromCssColorString('#18242e'),
           verticalOrigin: C.VerticalOrigin.BOTTOM, ...markerLabel(next.descending) },
       })

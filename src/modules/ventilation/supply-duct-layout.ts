@@ -1,11 +1,12 @@
 import * as C from 'cesium'
 import { chainageService } from '@/platform/coordinates/ChainageService'
 
+export const reviewSupplyDuct = { upstream: 3900, lateral: -2.65, height: 5.0, fanToDuctEndM: 5.08 } as const
+
 /** Exhibit the supply route and outlet in the paired-temperature scene. */
-export function installSupplyDuctLayout(viewer: C.Viewer, start: number, end: number) {
+export function installSupplyDuctLayout(viewer: C.Viewer, start: number, end: number, coilRange: readonly [number, number]) {
   const owns: C.Entity[] = []
-  const lateral = -2.65
-  const height = 5.0
+  const { lateral, height } = reviewSupplyDuct
   const radius = .60
   const casing = C.Color.fromCssColorString('#b68a49')
   const rim = C.Color.fromCssColorString('#e2c177')
@@ -43,15 +44,28 @@ export function installSupplyDuctLayout(viewer: C.Viewer, start: number, end: nu
         width: 1.5, arcType: C.ArcType.NONE, material: rim } })
     }
     const mouth = at(end, lateral, height)
+    const [coilStart, coilEnd] = coilRange
+    const coilPosition = at((coilStart + coilEnd) / 2, lateral, height + radius)
+    const coolingBand = add({ name: '风筒冷却段示意', show: false, position: coilPosition,
+      polylineVolume: { positions: [at(coilStart, lateral, height), at((coilStart + coilEnd) / 2, lateral, height), at(coilEnd, lateral, height)],
+        shape: perimeter(radius + .06), material: air.withAlpha(.82) },
+      label: { text: '冷却段 · 已启用', fillColor: air, font: '600 13px Microsoft YaHei', showBackground: true,
+        backgroundColor: C.Color.fromCssColorString('#123141'), pixelOffset: new C.Cartesian2(0, -22),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    })
     const path = [mouth, at(end + 7, lateral * .72, height - .2)]
-    add({ name: '送风方向示意',
+    const outlet = add({ name: '送风方向示意',
       position: path[1], polyline: { positions: path, width: 4, arcType: C.ArcType.NONE, material: new C.PolylineArrowMaterialProperty(air) },
       label: { text: '风筒出口 · 送风向掌子面', fillColor: air, font: '600 13px Microsoft YaHei',
         showBackground: true, backgroundColor: C.Color.fromCssColorString('#123141'),
         pixelOffset: new C.Cartesian2(18, -18), disableDepthTestDistance: Number.POSITIVE_INFINITY },
     })
     viewer.scene.requestRender()
-    return { dispose, start, end, mouth }
+    return { dispose, start, end, mouth, outlet, coolingBand,
+      setVisible(visible: boolean, coilOn: boolean) {
+        for (const entity of owns) entity.show = visible && (entity !== coolingBand || coilOn)
+      },
+    }
   } catch (error) {
     dispose()
     throw error

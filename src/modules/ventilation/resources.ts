@@ -19,10 +19,11 @@ import {
 } from '@/views/ventilation-module/cesiumVentilation'
 import { isTunnelGlbVisible, setTunnelGlbVisible } from '@/utils/Common/DrawLine'
 import { VENTILATION_COMBINATION_RANGE_YK, setVentilationCombinedPlacement } from '@/views/ventilation-module/spatialFrame'
-import { STEADY_DATASET_FILES, validateSteadyDataset, type SteadyDatasetSummary } from './dataset-contract'
+import { STEADY_DATASET_FILES, loadSteadyDataset, type SteadyDatasetSummary } from './dataset-contract'
 import { transientScenarioCatalog } from './transient-catalog'
 import { thermalSnapshotCatalog } from './thermal-catalog'
 import { axialFanDuctResource, axialFanResource, ceilingJetFanResource } from './axial-fan-resource'
+import type { ReturnAirChartView } from './return-air-data'
 
 let ventilationViewer: Cesium.Viewer | undefined
 let previousPublicTunnelVisibility = true
@@ -78,52 +79,72 @@ export function useVentilationThermalSnapshot(file: string): void {
 }
 
 type ChartSeries = { name: string; values: number[]; color: string }
+type ChartDomain = { title: string; xName: string; sourceNote: string }
 type EnhancementDisposer = () => void
 
 const chartColors = ['#00eaff', '#ff9e52', '#68e09b', '#c58af9', '#ef5350']
 const enhancementDisposers = new Map<string, Set<EnhancementDisposer>>()
-const activeCharts=new Set<{owner:string;title:string;host:HTMLElement;chart:ReturnType<typeof echarts.init>;x:number[];xName:string;yName:string;sourceNote:string;refreshSummary:()=>void}>()
+const activeCharts=new Set<ChartDomain & {owner:string;host:HTMLElement;reading:HTMLElement;chart:ReturnType<typeof echarts.init>;x:number[];yName:string;refreshSummary:()=>void;describe:(domain:ChartDomain)=>void}>()
 /** Link the existing CO time plot to the task's discrete simulation snapshots. */
 export function bindCoReviewChart(selectSeconds: (seconds: number) => void) {
   return bindAirReviewChart('ventilation.co-analysis', 60, selectSeconds)
 }
-function bindAirReviewChart(owner: string, secondsPerUnit: number, selectSeconds: (seconds: number) => void) {
+function bindAirReviewChart(owner: string, coordinateScale: number, selectCoordinate: (coordinate: number) => void) {
   const plot = [...activeCharts].find(item => item.owner === owner)
   if (!plot) throw Error('通风分析图表尚未就绪')
-  const { chart, host } = plot
+  const { chart, host, reading } = plot
   const originalVisibility = host.style.visibility
   const surface = chart.getZr()
   const select = (event: { offsetX: number; offsetY: number }) => {
     const pixel = [event.offsetX, event.offsetY]
     if (!chart.containPixel({ gridIndex: 0 }, pixel)) return
-    const minutes = chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX)
-    if (typeof minutes === 'number' && Number.isFinite(minutes)) selectSeconds(minutes * secondsPerUnit)
+    const coordinate = chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX)
+    if (typeof coordinate === 'number' && Number.isFinite(coordinate)) selectCoordinate(coordinate * coordinateScale)
   }
   surface.on('click', select)
-  const mark = (seconds?: number, reference?: number) => {
+  const mark = (coordinate?: number, reference?: number, zones: readonly { start: number; end: number }[] = []) => {
     if (chart.isDisposed()) return
     chart.setOption({ series: [{ markLine: {
       silent: true, symbol: 'none', label: { show: false },
       lineStyle: { color: '#ffd086', width: 1.5 },
       data: [
-        ...(seconds === undefined ? [] : [{ xAxis: seconds / secondsPerUnit }]),
+        ...(coordinate === undefined ? [] : [{ xAxis: coordinate / coordinateScale }]),
         ...(reference === undefined ? [] : [{ yAxis: reference, lineStyle: { color: '#e8947f' } }]),
       ],
-    } }] })
+    }, markArea: { silent: true, itemStyle: { color: 'rgba(255,155,89,.16)' },
+      data: zones.map(zone => [{ xAxis: zone.start }, { xAxis: zone.end }]) } }] })
   }
   return {
     mark,
-    setSeries(x: number[], series: ChartSeries[], yRange?: readonly [number, number]) {
+    setSeries(x: number[], series: ChartSeries[], yRange?: readonly [number, number], domain?: ChartDomain) {
       const checked = validateChartSeries(x, series)
-      chart.setOption({ yAxis: yRange ? { min: yRange[0], max: yRange[1] } : undefined, series: checked.series.map(item => ({
+      const changeAxis = domain && (domain.xName !== plot.xName || checked.times[0] !== plot.x[0] || checked.times.at(-1) !== plot.x.at(-1))
+      chart.setOption({ ...(changeAxis ? {
+        xAxis: { name: domain.xName, min: checked.times[0], max: checked.times.at(-1) },
+        dataZoom: [{ start: 0, end: 100 }, { start: 0, end: 100 }],
+      } : {}), yAxis: yRange ? { min: yRange[0], max: yRange[1] } : undefined, series: checked.series.map(item => ({
         name: item.name,
         data: checked.times.map((value, index) => [value, item.values[index]]),
       })) })
+      plot.x = checked.times
+      if (domain) {
+        if (changeAxis) plot.describe(domain)
+        chart.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' })
+        chart.dispatchAction({ type: 'hideTip' })
+      }
       plot.refreshSummary()
     },
     setVisible(visible: boolean) { host.style.visibility = visible ? originalVisibility : 'hidden' },
+    setReviewSlot(slot?: 'concentration' | 'temperature') {
+      if (slot) host.dataset.airReviewSlot = slot
+      else delete host.dataset.airReviewSlot
+    },
+    setReadingCaption(caption: string) { host.dataset.airReading = caption; reading.textContent = caption },
     dispose() {
       host.style.visibility = originalVisibility
+      delete host.dataset.airReviewSlot
+      delete host.dataset.airReading
+      reading.textContent = ''
       if (chart.isDisposed()) return
       surface.off('click', select)
       mark()
@@ -152,22 +173,40 @@ export function openCoolingComparisonChart(sites: number[], ventilationC: number
   const binding = bindAirReviewChart(COOLING_COMPARISON_CHART, 1, selectChainage)
   return {
     mark: binding.mark,
+    setVisible: binding.setVisible,
+    setReviewSlot: binding.setReviewSlot,
+    setReadingCaption: binding.setReadingCaption,
     update(base: number[], cooled: number[]) { binding.setSeries(sites, series(base, cooled)) },
     dispose() { binding.dispose(); remove() },
   }
 }
 
-export function openReturnAirChart(seconds: number[], names: readonly [string, string], selectTime: (seconds: number) => void) {
+const returnAirChartDomains = {
+  time: { title: '测点浓度时程', xName: '时间 / s', sourceNote: '一维稀释算例 · 同一测点比较两种风量。' },
+  profile: { title: '同一时刻的沿程浓度', xName: 'YK / m', sourceNote: '一维稀释算例 · 点选里程联动三维 · 橙带是当前三维工况的超线采样区。' },
+} satisfies Record<ReturnAirChartView, ChartDomain>
+
+export function openReturnAirChart(seconds: number[], names: readonly [string, string], select: (view: ReturnAirChartView, coordinate: number) => void) {
   const series = (base: number[], increased: number[]) => [
     { name: names[0], values: base, color: '#f4bc75' },
     { name: names[1], values: increased, color: '#52dbeb' },
   ]
   const zeros = seconds.map(() => 0)
-  const remove = createChartOverlay(RETURN_AIR_CHART, '测点浓度历程 · 两种风量', seconds, series(zeros, zeros),
-    '时间 / s', '浓度 / mg·m⁻³', { note: '回风侧一维稀释示例 · 测点和污染物与三维一致。' })
-  const binding = bindAirReviewChart(RETURN_AIR_CHART, 1, selectTime)
-  return { mark: binding.mark,
-    update(base: number[], high: number[], max: number) { binding.setSeries(seconds, series(base, high), [0, max]) },
+  const initial = returnAirChartDomains.time
+  const remove = createChartOverlay(RETURN_AIR_CHART, initial.title, seconds, series(zeros, zeros),
+    initial.xName, '浓度 / mg·m⁻³', { note: initial.sourceNote })
+  let current: ReturnAirChartView = 'time'
+  const binding = bindAirReviewChart(RETURN_AIR_CHART, 1, coordinate => select(current, coordinate))
+  return {
+    setVisible: binding.setVisible,
+    setReviewSlot: binding.setReviewSlot,
+    setReadingCaption: binding.setReadingCaption,
+    update(view: ReturnAirChartView, x: number[], base: number[], high: number[], max: number, coordinate: number,
+      limit?: number, zones?: readonly { start: number; end: number }[]) {
+      binding.setSeries(x, series(base, high), [0, Math.max(max, limit ?? 0)], returnAirChartDomains[view])
+      binding.mark(coordinate, limit, zones)
+      current = view
+    },
     dispose() { binding.dispose(); remove() },
   }
 }
@@ -259,6 +298,9 @@ function createChartOverlay(
   const heading = document.createElement('div')
   heading.textContent = title
   Object.assign(heading.style, { height: '24px', color: '#9cecff', font: '600 13px Microsoft YaHei' })
+  const reading = document.createElement('small')
+  reading.dataset.airReading = ''
+  Object.assign(reading.style, { color: '#c7dcea', font: '11px Microsoft YaHei', lineHeight: '1.45' })
   const canvas = document.createElement('div')
   canvas.dataset.ventilationChartCanvas='true'
   Object.assign(canvas.style, { width: '100%', flex:'1',minHeight:'0' })
@@ -269,7 +311,7 @@ function createChartOverlay(
   evidence.dataset.chartEvidence=owner;evidenceHeading.textContent='当前窗口的源采样说明'
   Object.assign(evidence.style,{color:'#a7bfd0',font:'11px Microsoft YaHei',lineHeight:'1.6',maxHeight:'130px',overflow:'auto',paddingTop:'6px'})
   evidenceHeading.style.cursor='pointer';evidence.append(evidenceHeading,evidenceBody)
-  host.append(heading, canvas,evidence,note)
+  host.append(heading, reading, canvas,evidence,note)
   viewer.container.appendChild(host)
 
   let chart: ReturnType<typeof echarts.init> | undefined
@@ -282,7 +324,7 @@ function createChartOverlay(
     chart.setOption({
       animation: false,
       backgroundColor: 'transparent',
-      tooltip: { trigger: 'axis' },
+      tooltip: { trigger: 'axis', ...(owner === RETURN_AIR_CHART ? { hideDelay: 0, transitionDuration: 0 } : {}) },
       legend: {
         type:'scroll', top:0, selectedMode:manualControls,
         ...(compactLegend ? { itemWidth:16, itemHeight:8, itemGap:8, padding:0 } : {}),
@@ -318,17 +360,23 @@ function createChartOverlay(
       const current=inspectVentilationCharts().find(c=>c.owner===owner);if(!current)return
       const format=(v:number)=>Number(v.toPrecision(5)).toString()
       const visible=current.series.filter((s:any)=>s.visible)
-      const lines=[`显示窗口 ${current.visibleTimeRange.map(format).join('～')}（${xName}）；数值单位：${yName}。`]
+      const lines=[`显示窗口 ${current.visibleTimeRange.map(format).join('～')}（${current.timeUnit}），数值单位 ${current.valueUnit}。`]
+      const axisLabel=current.timeUnit.startsWith('YK')?'YK':'t'
       for(const series of visible.slice(0,3)){
         const s=series.windowSummary
-        lines.push(!s?`${series.name}：窗口内无源采样，不补值。`:s.sampleCount===1?`${series.name}：仅1个源采样，不能判断窗口内变化。`:`${series.name}：${s.sampleCount}个源采样；首值${format(s.first.value)}（t=${format(s.first.time)}），末值${format(s.last.value)}（t=${format(s.last.time)}），采样差${format(s.change)}。`)
+        lines.push(!s?`${series.name}：窗口内无源采样，不补值。`:s.sampleCount===1?`${series.name}：仅1个源采样，不能判断窗口内变化。`:`${series.name}：${s.sampleCount}个源采样；首值${format(s.first.value)}（${axisLabel}=${format(s.first.time)}），末值${format(s.last.value)}（${axisLabel}=${format(s.last.time)}），采样差${format(s.change)}。`)
       }
       if(!visible.length)lines.push('当前未选择显示序列。')
       if(visible.length>3)lines.push(`另有${visible.length-3}条已选序列，可缩小选择范围后查看。`)
       lines.push('仅汇总窗口内离散源采样，不插值、不推算阈值穿越时刻，不作现场验收结论。')
       evidenceBody.textContent=lines.join('\n');evidenceBody.style.whiteSpace='pre-line'
     }
-    record={owner,title,host,chart,x:[...x],xName,yName,sourceNote:note.textContent,refreshSummary};activeCharts.add(record)
+    const describe = (domain: ChartDomain) => {
+      if (record) Object.assign(record, domain)
+      heading.textContent = domain.title
+      note.textContent = domain.sourceNote
+    }
+    record={owner,title,host,reading,chart,x:[...x],xName,yName,sourceNote:note.textContent,describe,refreshSummary};activeCharts.add(record)
     chart.on('datazoom',refreshSummary);chart.on('legendselectchanged',refreshSummary);refreshSummary()
   } catch (error) {
     observer?.disconnect()
@@ -504,11 +552,8 @@ export const ventilationSteadyResource: SceneResource = {
   lifetime: 'task',
   async load(context) {
     context.reportProgress?.(0.1, '加载稳态 CFD 数据')
-    const [cells, arrows] = await Promise.all([
-      fetchJson<CfdData>(STEADY_DATASET_FILES.cells),
-      fetchJson<CfdData>(STEADY_DATASET_FILES.vectors),
-    ])
-    steadySummary = validateSteadyDataset(cells, arrows)
+    const { cells, arrows, summary } = await loadSteadyDataset()
+    steadySummary = summary
     steadyData = { cells, arrows }
     const warnings = steadySummary.warnings.length ? `；${steadySummary.warnings.join('；')}` : ''
     context.reportProgress?.(1, `稳态 CFD 数据已就绪：${steadySummary.cellCount} 个点、${steadySummary.vectorCount} 条矢量${warnings}`)

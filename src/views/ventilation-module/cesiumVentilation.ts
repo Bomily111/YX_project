@@ -60,9 +60,28 @@ function valueColor(mode: ColorMode, velocity: number, temperature: number, alph
 
 interface Mapper {
   point(i: number): Cesium.Cartesian3
+  position(x: number, y: number, z: number): Cesium.Cartesian3
 }
 
-function createMapper(data: CfdData, toWorld: typeof ventilationPositionToWorld): Mapper {
+/** Use the same source-arrow lanes in the module and in the assembled review. */
+export function addVentilationStreamlines(streamlines: Cesium.PolylineCollection, arrows: CfdData,
+  mapper: Mapper, indices: readonly number[], mode: ColorMode) {
+  const sampled = indices.filter(i => arrows.vel[i] > 0.01).sort((a, b) => arrows.z[a] - arrows.z[b])
+  const lanes: { positions: Cesium.Cartesian3[]; towardHigherChainage: boolean }[] = []
+  for (let lane = 0; lane < 6; lane++) {
+    const laneIds = sampled.filter((_, index) => index % 6 === lane)
+    if (laneIds.length < 2) continue
+    const positions = laneIds.map(i => mapper.point(i))
+    const avgV = laneIds.reduce((sum, i) => sum + arrows.vel[i], 0) / laneIds.length
+    const avgT = laneIds.reduce((sum, i) => sum + arrows.temp[i], 0) / laneIds.length
+    streamlines.add({ positions, width: 1.5,
+      material: Cesium.Material.fromType('Color', { color: valueColor(mode, avgV, avgT, 0.75) }) })
+    lanes.push({ positions, towardHigherChainage: laneIds.reduce((sum, i) => sum + arrows.vz[i], 0) >= 0 })
+  }
+  return lanes
+}
+
+export function createCfdMapper(data: CfdData, toWorld: typeof ventilationPositionToWorld): Mapper {
   const gap = data.meta.x_gap ?? 20
   const left = data.x.filter(x => x <= gap)
   const right = data.x.filter(x => x > gap)
@@ -71,17 +90,11 @@ function createMapper(data: CfdData, toWorld: typeof ventilationPositionToWorld)
   const [lx0, lx1] = range(left); const [rx0, rx1] = range(right)
   const remap = (value: number, a: number, b: number, c: number, d: number) =>
     c + Math.min(1, Math.max(0, (value - a) / Math.max(0.0001, b - a))) * (d - c)
-  return {
-    point(i: number) {
-      const x = data.x[i]
-      const mappedX = x <= gap
-        ? remap(x, lx0, lx1, 26.5, 37.5)
-        : remap(x, rx0, rx1, -5.5, 5.5)
-      return toWorld(
-        new Cesium.Cartesian3(mappedX, remap(data.y[i], yMin, yMax, 0.2, 6.8), data.z[i]),
-      )
-    },
+  const position = (x: number, y: number, z: number) => {
+    const mappedX = x <= gap ? remap(x, lx0, lx1, 26.5, 37.5) : remap(x, rx0, rx1, -5.5, 5.5)
+    return toWorld(new Cesium.Cartesian3(mappedX, remap(y, yMin, yMax, 0.2, 6.8), z))
   }
+  return { position, point: i => position(data.x[i], data.y[i], data.z[i]) }
 }
 
 export async function loadTunnelModel(viewer: Cesium.Viewer) {
@@ -157,8 +170,8 @@ export function buildSteadyLayers(
   const frame = captureVentilationFrame()
   const ventilationPositionToWorld = frame.toWorld
   const ventilationVectorToWorld = frame.vectorToWorld
-  const cellMapper = createMapper(cells, frame.toWorld)
-  const arrowMapper = createMapper(arrows, frame.toWorld)
+  const cellMapper = createCfdMapper(cells, frame.toWorld)
+  const arrowMapper = createCfdMapper(arrows, frame.toWorld)
 
   const points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection())
   for (let i = 0; i < cells.x.length; i++) {
@@ -196,24 +209,11 @@ export function buildSteadyLayers(
   layers.arrowHeads = heads
 
   const streamlines = viewer.scene.primitives.add(new Cesium.PolylineCollection())
-  const sampled = Array.from({ length: arrows.x.length }, (_, i) => i)
-    .filter(i => arrows.vel[i] > 0.01)
-    .sort((a, b) => arrows.z[a] - arrows.z[b])
+  const sampled = arrows.x.map((_, i) => i)
   for (const side of (tunnel === 'right' ? ['right'] : ['left', 'right']) as Array<'left' | 'right'>) {
     const gap = arrows.meta.x_gap ?? 20
     const ids = sampled.filter(i => side === 'left' ? arrows.x[i] <= gap : arrows.x[i] > gap)
-    for (let lane = 0; lane < 6; lane++) {
-      const laneIds = ids.filter((_, index) => index % 6 === lane)
-      if (laneIds.length < 2) continue
-      const positions = laneIds.map(i => arrowMapper.point(i))
-      const avgV = laneIds.reduce((sum, i) => sum + arrows.vel[i], 0) / laneIds.length
-      const avgT = laneIds.reduce((sum, i) => sum + arrows.temp[i], 0) / laneIds.length
-      streamlines.add({
-        positions,
-        width: 1.5,
-        material: Cesium.Material.fromType('Color', { color: valueColor(mode, avgV, avgT, 0.75) }),
-      })
-    }
+    addVentilationStreamlines(streamlines, arrows, arrowMapper, ids, mode)
   }
   layers.streamlines = streamlines
 
@@ -261,7 +261,7 @@ export function updateThermalPoints(viewer: Cesium.Viewer, data: CfdData, tunnel
 }
 
 export function createThermalPoints(data: CfdData, tunnel: 'both' | 'right', frame = captureVentilationFrame()) {
-  const mapper = createMapper(data, frame.toWorld)
+  const mapper = createCfdMapper(data, frame.toWorld)
   const points = new Cesium.PointPrimitiveCollection()
   for (let i = 0; i < data.x.length; i++) {
     if (tunnel === 'right' && data.x[i] <= (data.meta.x_gap ?? 20)) continue

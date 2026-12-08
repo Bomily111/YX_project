@@ -15,12 +15,16 @@ import {setTaskFlowReview,inspectTaskFlowReview,evaluateTaskFlowReview,adjustTas
 import { focusTaskCamera, taskViews, type TaskView } from '@/platform/tasks/TaskCameraView'
 import { constructionReview, constructionReviews, publishConstructionReview, resolveConstructionReviewRequest, type ConstructionReviewReference } from '@/platform/tasks/ConstructionReview'
 import { captureReviewAssemblyView, captureReviewCamera, focusConstructionReview } from '@/platform/tasks/ConstructionReviewScene'
-import { currentBlastAirReview } from '@/platform/tasks/BlastAirReview'
+import { airCameraTargets, currentBlastAirReview } from '@/platform/tasks/BlastAirReview'
 import { currentMuckingReview } from '@/platform/tasks/MuckingReview'
+import { describeSteadyWind, windFocusModes } from '@/modules/ventilation/steady-wind-review'
+import { describeLocalAir } from '@/modules/ventilation/local-air-presentation'
 import { currentGeologyTransect } from '@/platform/tasks/GeologyTransect'
 import { currentBenchResponse } from '@/platform/tasks/BenchResponse'
+import { formatStressChange } from '@/modules/rock/bench-response-data'
 import { nextTick } from 'vue'
 import { taskManualControlsEnabled } from '@/platform/tasks/taskManualControls'
+import { holdTaskCamera, isTaskCameraHeld } from '@/platform/tasks/TaskViewport'
 import { getJetFanPlacement } from '@/modules/ventilation/axial-fan-resource'
 import { clearTaskTunnelSection, showTaskTunnelSection } from '@/platform/tasks/TaskTunnelSection'
 import { advancePlatformTask, dispatchValidatedWorkflow, orchestratePlatformTask } from '../TaskOrchestrator'
@@ -61,6 +65,12 @@ const result = (action: string, status: AgentTaskWorkflowStatus): string => JSON
   action,
   ...status,
 })
+function reviewOrbitSummary(action: string | undefined, previous: string, completed: boolean | undefined, target: string) {
+  if (action === 'start') return completed ? `已慢速环绕查看${target}。` : '本次环绕已停止。'
+  if (action === 'restore' && previous !== 'idle') return '已恢复环绕前的视角。'
+  if (action === 'stop' && previous === 'running') return '已停止环绕。'
+  return action ? '当前没有可调整的环绕视角。' : ''
+}
 const agentResourceIds = (value: unknown): string[] => {
   if (!Array.isArray(value) || value.some(id => typeof id !== 'string')) throw new Error('场景资源必须是字符串数组')
   // The tunnel and ventilation base scene are dependencies, not user-selected
@@ -197,6 +207,8 @@ export const workflowTools: ToolRegistration[] = [
       const review = constructionReviews[intent.kind]
       const step = review.steps[intent.stepIndex]
       if (!step) return JSON.stringify({ action, ok: false, reason: '已到复盘流程边界，场景保持在当前节点。' })
+      const geologyView = intent.kind === 'geology-change' && !intent.start && selection?.kind === 'geology-change'
+        ? currentGeologyTransect(selection.taskId)?.view() ?? selection.geologyView : undefined
       if (intent.supportDisplay && step.view !== 'support') {
         return JSON.stringify({ action, ok: false, reason: '请先复核原支护版本或拟变更版本，再切换初支展示。' })
       }
@@ -207,8 +219,8 @@ export const workflowTools: ToolRegistration[] = [
       const loadedIds = current.lastCompletedStage?.assembledResourceIds ?? []
       const keepSupportComparison = !intent.start && !intent.supportDisplay && step.view === 'support' &&
         selection?.kind === intent.kind && review.steps[selection.stepIndex]?.view === 'support'
-      const restoreComparisonCamera = keepSupportComparison && selection?.stepIndex !== intent.stepIndex && viewerService.current
-        ? captureReviewCamera(viewerService.current) : undefined
+      const comparisonViewer = keepSupportComparison && selection?.stepIndex !== intent.stepIndex ? viewerService.current : undefined
+      const restoreComparisonCamera = comparisonViewer ? captureReviewCamera(comparisonViewer) : undefined
       const needsAssembly = intent.start || loadedIds.length !== step.ids.length ||
         step.ids.some(id => !loadedIds.includes(id) || resourceManager.getState(id).status !== 'loaded')
       if ((intent.supportDisplay || (intent.experiment && intent.experiment !== 'assemble')) && needsAssembly) {
@@ -223,9 +235,10 @@ export const workflowTools: ToolRegistration[] = [
             : step.key === 'opening-profile' ? `${review.mileage} 开挖复核示意，调用异源爆后点云和二维开挖图`
               : `${review.title} ${review.mileage} 三台阶后方5米${step.key === 'candidate' ? 'ZZ-Va' : 'ZZ-IVb'}支护`
           : `${review.title} ${review.mileage}，洞顶射流风机布置在开挖基准后方12米，出风朝里程增大方向。`
-        assembly = JSON.parse(await assemble.executor({
+        const assembleStep = () => assemble.executor({
           targetMileage: review.mileage, resourceIds: [...step.ids], userRequest: assemblyRequest,
-        }, execution))
+        }, execution)
+        assembly = JSON.parse(await (comparisonViewer ? holdTaskCamera(comparisonViewer, assembleStep) : assembleStep()))
         if (!assembly.ok) return JSON.stringify({ ...assembly, action })
       }
       const status = controller.getStatus()
@@ -294,8 +307,7 @@ export const workflowTools: ToolRegistration[] = [
         kind: intent.kind, stepIndex: intent.stepIndex, taskId: status.taskId, references,
         airObservations: !geology && !intent.start && selection?.taskId === status.taskId
           ? { ...selection.airObservations, ...currentBlastAirReview(status.taskId)?.observations() } : undefined,
-        geologyStation: geology && !intent.start && selection?.kind === 'geology-change'
-          ? currentGeologyTransect(selection.taskId)?.station.value ?? selection.geologyStation : undefined,
+        geologyView,
         restoreAssemblyView: intent.experiment === 'enhance'
           ? captureReviewAssemblyView(viewerService.require(), stage.assembledResourceIds)
           : !intent.start && selection?.stepIndex === intent.stepIndex ? selection.restoreAssemblyView : undefined,
@@ -307,6 +319,7 @@ export const workflowTools: ToolRegistration[] = [
         supportEvidence,
         supportComponent: keepSupportComparison ? selection?.supportComponent : undefined,
         supportDetailView: keepSupportComparison ? selection?.supportDetailView : undefined,
+        restoreSupportOverview: keepComparisonCamera ? selection?.restoreSupportOverview : undefined,
         keepComparisonCamera,
         workfaceView: step.key === 'workface' ? intent.workfaceView ?? 'oblique' as const : undefined,
       }
@@ -318,13 +331,24 @@ export const workflowTools: ToolRegistration[] = [
       catch (error) { focusIssue = error instanceof Error ? error.message : String(error) }
       publishConstructionReview(nextReview)
       let handoff
+      let airWarnings: string[] | undefined
       let responseReady = false
-      if (step.key === 'handoff' || step.key === 'response') {
+      if (step.key === 'handoff' || step.key === 'response' || step.key === 'ventilation') {
         await nextTick()
-        if (step.key === 'handoff') {
+        if (step.key === 'ventilation') {
+          const airReview = currentBlastAirReview(status.taskId)
+          try { await airReview?.ensureWindField() }
+          catch (error) { airWarnings = [`稳态 CFD 风场未就绪（${error instanceof Error ? error.message : String(error)}）`] }
+        } else if (step.key === 'handoff') {
           const dispatch = currentMuckingReview(status.taskId)
-          await dispatch?.ready
-          if (dispatch && currentMuckingReview(status.taskId) === dispatch) handoff = dispatch.inspect(nextReview.airObservations)
+          const airReview = currentBlastAirReview(status.taskId)
+          airReview?.setStage('handoff')
+          const [warnings] = await Promise.all([airReview?.prepareHandoff(execution?.signal), dispatch?.ready])
+          airWarnings = warnings ?? ['通风分析场景未就绪']
+          if (dispatch && currentMuckingReview(status.taskId) === dispatch) {
+            if (airReview) dispatch.updateAir(airReview.observations())
+            handoff = dispatch.inspect()
+          }
         } else {
           const response = currentBenchResponse(status.taskId)
           await response?.ready
@@ -348,6 +372,7 @@ export const workflowTools: ToolRegistration[] = [
         assembledResourceIds: stage.assembledResourceIds,
         summary: `${step.label}｜${handoff?.summary ?? detail}${focusIssue ? ` 显示提示：${focusIssue}` : ''}${intent.kind === 'blast-handoff' && !chart ? ' CO 图表未就绪。' : ''}`,
         ...(handoff ? { handoff } : {}),
+        ...(airWarnings?.length ? { airWarnings } : {}),
         ...(step.key === 'response' ? { responseReady } : {}),
         ...(chart ? { chartTimeRange: chart.timeRange, chartTimeUnit: chart.timeUnit } : {}),
       })
@@ -372,28 +397,42 @@ export const workflowTools: ToolRegistration[] = [
   {
     module: 'common',
     tool: { name: 'review_bench_response',
-      description: '在分步响应节点读取 YK2+250 的平面应变演示计算，可切换上台阶初支后或中台阶开挖后、选择取景及三维应力面。两阶段共享断面和色标。计算参数为示意，不能用于判断现场支护承载能力。',
+      description: '在分步响应节点读取 YK2+250 平面应变示例，含当前点选单元的两步原始读数。stressView 可查看单步应力或同单元竖向应力变化。可定位断面、标出右拱脚、清除单元选择或环绕。',
       input_schema: { type: 'object', properties: {
         phase: { type: 'string', enum: ['upper-support', 'middle-excavated'] },
+        stressView: { type: 'string', enum: ['phase', 'change'] },
+        clearCell: { type: 'boolean' },
         scheme: { type: 'string', enum: ['ivb-arch', 'va-arch'] },
         point: { type: 'string', enum: ['crown', 'springline'] },
         locate: { type: 'string', enum: ['section', 'longitudinal'] },
+        orbit: { type: 'string', enum: ['start', 'stop', 'restore'] },
         stressVisible: { type: 'boolean' },
       } },
     },
-    executor: async input => {
+    executor: async (input, execution) => {
       const task = getTaskWorkflowController().getStatus()
       const review = task.status === 'completed' && task.taskId ? currentBenchResponse(task.taskId) : undefined
       if (!review) throw Error('请先进入“查看分步响应”节点')
       await review.ready
       if (currentBenchResponse(review.taskId) !== review || !review.data.value) throw Error(review.issue.value || '施工步场景未就绪')
+      if (input.orbit !== undefined && !['start', 'stop', 'restore'].includes(input.orbit)) throw Error('环绕动作不可用')
+      if (input.stressView !== undefined && !['phase', 'change'].includes(input.stressView)) throw Error('应力视图不可用')
+      if (input.clearCell !== undefined && typeof input.clearCell !== 'boolean') throw Error('清除选点须为布尔值')
       if (input.scheme !== undefined) review.selectScheme(input.scheme)
       if (input.phase !== undefined) review.select(input.phase)
+      if (input.stressView !== undefined) review.selectStressView(input.stressView)
+      if (input.clearCell === true) review.clearCell()
       if (typeof input.stressVisible === 'boolean') review.showStress(input.stressVisible)
       if (input.point !== undefined) review.focusPoint(input.point)
       if (input.locate !== undefined) review.locate(input.locate)
+      const orbitBefore = review.orbit.state.value
+      const orbitCompleted = input.orbit === 'start' ? await review.orbitAround(execution?.signal) : undefined
+      if (input.orbit === 'stop') review.orbit.stop()
+      if (input.orbit === 'restore') review.restoreOrbit()
+      if (currentBenchResponse(review.taskId) !== review) throw Error('分步响应节点已切换')
       const state = review.inspect()
-      const priorStation = constructionReview.value?.geologyStation
+      const previous = constructionReview.value?.geologyView
+      const priorStation = previous?.station
       const before = review.data.value.schemes.find(item => item.id === state.scheme?.id)!.stages[0]
       const after = state.observation!
       const cases = state.caseComparison!
@@ -405,7 +444,17 @@ export const workflowTools: ToolRegistration[] = [
       const summary = state.phase === 'middle-excavated'
         ? `YK2+250 平面应变示例采用 ${state.scheme!.thicknessMm} mm 拱部喷层。中台阶开挖后拱顶沉降由 ${before.crownSettlementMm.toFixed(2)} 增至 ${after.crownSettlementMm.toFixed(2)} mm，右拱脚邻近围岩的平均竖向应力由 ${before.rightSpringlineRockSigmaZMPa.toFixed(2)} 变为 ${after.rightSpringlineRockSigmaZMPa.toFixed(2)} MPa（受压为负）。${closeCases ? '两种喷层厚度的读数差小于本次粗细网格读数差。' : ''}现场要对照拱顶沉降和拱脚附近监测。`
         : `YK2+250 平面应变示例处在上台阶初支后。所选喷层厚度 ${state.scheme!.thicknessMm} mm，拱顶沉降 ${after.crownSettlementMm.toFixed(2)} mm，右拱脚围岩平均竖向应力 ${after.rightSpringlineRockSigmaZMPa.toFixed(2)} MPa。`
-      return JSON.stringify({ ok: true, taskId: task.taskId, ...state, priorStation, summary })
+      const orbitNote = reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, '断面和分部初支')
+      const difference = state.difference
+      const changeNote = difference ? `应力变化图按中台阶开挖后减去上台阶初支后的同单元竖向应力着色，灰色标出新挖除区。右拱脚邻近围岩平均 Δσz 为 ${formatStressChange(difference.springlineMPa)} MPa。` : ''
+      const stressText = (value: number | null) => value === null ? '已挖除' : `${value.toFixed(4)} MPa`
+      const cell = state.cell
+      const cellNote = cell ? `选中单元 ${cell.index}。上台阶初支后 ${stressText(cell.upperMPa)}，中台阶开挖后 ${stressText(cell.middleMPa)}。${cell.deltaMPa === null
+        ? '该单元已挖除，缺开挖后的配对值。' : `竖向应力变化 ${formatStressChange(cell.deltaMPa, 4)} MPa。`}`
+        : input.clearCell ? '已清除断面单元选点。' : ''
+      const anomaly = previous?.anomaly
+      const priorNote = anomaly ? `前一步围岩参照为 ${anomaly.label} ${chainageService.format(anomaly.start)}–${chainageService.format(anomaly.end)}。` : ''
+      return JSON.stringify({ ok: true, taskId: task.taskId, ...state, priorStation, priorAnomaly: anomaly, summary: `${orbitNote}${cellNote}${changeNote}${summary}${priorNote}` })
     },
   },
   {
@@ -432,15 +481,19 @@ export const workflowTools: ToolRegistration[] = [
       const face = reading.faces.find(face => face.station === reading.station)
       const slice = reading.slice.renderedLengthM !== undefined ? `三维沿当前断面保留 ${reading.slice.renderedLengthM.toFixed(1)} m 的解释体。`
         : reading.slice.issue ? `${reading.slice.issue}。` : input.windowM === 0 ? '已恢复当前解释体的全段显示。' : ''
-      const summary = `${chainageService.format(reading.station)}${face ? ` 对应${face.label}` : ' 为当前观察断面'}。设计围岩 ${reading.designGrade ?? '缺资料'}，物探融合示例 ${reading.fusedGrade ?? '缺对应分级'}。${reading.layer ? `三维正显示${reading.layer.label}。` : ''}${reading.temCovered ? 'TEM 展示范围覆盖此站。' : '此站在 TEM 展示范围外。'}${slice}`
+      const anomaly = reading.anomalies[0] ?? reading.nextAnomaly
+      const anomalyNote = anomaly ? `TSP 示例的 ${anomaly.label} 位于 ${chainageService.format(anomaly.start)}–${chainageService.format(anomaly.end)}。${reading.nextAnomaly
+        ? `距所选断面前方 ${+(anomaly.start - reading.station).toFixed(2)} m。` : '所选断面落在该示意区内。'}` : ''
+      const summary = `${chainageService.format(reading.station)}${face ? ` 对应${face.label}` : ' 为当前观察断面'}。设计围岩 ${reading.designGrade ?? '缺资料'}，物探融合示例 ${reading.fusedGrade ?? '缺对应分级'}。${reading.layer ? `三维正显示${reading.layer.label}。` : ''}${reading.temCovered ? 'TEM 展示范围覆盖此站。' : '此站在 TEM 展示范围外。'}${anomalyNote}${slice}`
       return JSON.stringify({ ok: true, taskId: status.taskId, ...reading, summary, availableLayers: review.layers })
     },
   },
   {
     module: 'common',
     tool: { name: 'review_mucking_dispatch',
-      description: '在出渣交接节点读取当前演练工序、通风、车辆站位、此前观察的独立模拟读数和现场待查项。event 可选，仅切换已有演练事件。locate 用于定位两车。',
-      input_schema: { type: 'object', properties: { event: { type: 'string', enum: ['blast', 'fan-start', 'sampling', 'handoff'] }, locate: { type: 'boolean' } } },
+      description: '在出渣交接节点读取演练工序、车辆站位和此前观察的独立模拟读数，核对路线与 CO 超线采样区的里程关系。event 只切换演练事件。locate 为 true 时可定位两车或整段路线。',
+      input_schema: { type: 'object', properties: { event: { type: 'string', enum: ['blast', 'fan-start', 'sampling', 'handoff'] },
+        locate: { type: 'boolean' }, target: { type: 'string', enum: ['vehicles', 'route'] }, detail: { type: 'boolean' } } },
     },
     executor: async input => {
       const status = getTaskWorkflowController().getStatus()
@@ -448,32 +501,141 @@ export const workflowTools: ToolRegistration[] = [
       if (!review) throw Error('请先进入出渣交接节点')
       await review.ready
       if (currentMuckingReview(review.taskId) !== review) throw Error('出渣交接节点已切换')
+      if (input.target !== undefined && !['vehicles', 'route'].includes(input.target)) throw Error('可定位车辆或演练路线')
       if (input.event !== undefined) review.select(input.event)
-      if (input.locate && review.state.value) review.locate()
-      return JSON.stringify({ ok: true, taskId: review.taskId, ...review.inspect(constructionReview.value?.airObservations) })
+      if (input.locate && review.state.value) review.locate(input.target)
+      const reading = review.inspect()
+      return JSON.stringify({ ok: true, taskId: review.taskId, ...reading,
+        reply: input.detail === true ? reading.summary : reading.brief })
     },
   },
   {
     module: 'common',
     tool: { name: 'review_blast_air',
-      description: '在爆后复盘的排烟与监测节点读取或切换示例。co为已有CO，temperature为独立近似热场，cooling为制冷前后显热对照，return-air为 CO、NO₂、呼尘回风稀释示例。选项以返回的 availableSeconds 和 availableSites 为准。locate 可定位当前采样、设备或峰值。',
+      description: '在排烟或最终交接中查看稳态 CFD、CO 扩散、独立热场、制冷对照和回风浓度。wind-field 的 overview 可同屏查看 CFD 样点、风向矢量和流线，并通过 windMotion 播放或暂停。交接时用 local-air-window 在风筒出口或指定里程核对同位置风速和近似温度，热场时间片由 seconds 选择。用 section 打开或恢复隧道侧剖。',
       input_schema: { type: 'object', properties: {
-        mode: { type: 'string', enum: ['inspect', 'co', 'temperature', 'cooling', 'return-air'] },
+        mode: { type: 'string', enum: ['inspect', 'co', 'temperature', 'cooling', 'return-air', 'wind-field', 'local-air-window'] },
         seconds: { type: 'number' }, chainage: { type: 'number' },
+        thermalMotion: { type: 'string', enum: ['play', 'pause', 'resume'], description: '温度场按原时刻播放、暂停或继续' },
         pollutant: { type: 'string', enum: ['co', 'no2', 'dust'] }, caseId: { type: 'string', enum: ['baseline', 'increased'] },
-        locate: { type: 'boolean' }, target: { type: 'string', enum: ['reading', 'device', 'peak', 'duct'] },
+        chartView: { type: 'string', enum: ['time', 'profile'] },
+        locate: { type: 'boolean' }, target: { type: 'string', enum: [...airCameraTargets] },
+        orbit: { type: 'string', enum: ['start', 'stop', 'restore'] },
+        section: { type: 'string', enum: ['open', 'restore'] },
+        windFocus: { type: 'string', enum: [...windFocusModes] }, windMotion: { type: 'string', enum: ['play', 'pause'] },
+        ductOutlet: { type: 'boolean', description: '局部风温窗口回到已配准的风筒出口' },
       }, required: ['mode'] },
     },
-    executor: async input => {
+    executor: async (input, execution) => {
       const status = getTaskWorkflowController().getStatus()
       const review = status.status === 'completed' && status.taskId ? currentBlastAirReview(status.taskId) : undefined
-      if (!review) throw Error('请先进入爆后复盘的“排烟与监测”节点')
-      const state = input.mode === 'inspect' ? review.state.value
-        : await review.show(input.mode, input.seconds, input.chainage, input.pollutant, input.caseId)
-      if (input.mode !== 'inspect' && input.locate === true) review.locate(input.target)
+      const activeReview = constructionReview.value
+      const step = activeReview?.kind === 'blast-handoff' ? constructionReviews['blast-handoff'].steps[activeReview.stepIndex]?.key : undefined
+      if (!review || activeReview?.taskId !== review.taskId || (step !== 'ventilation' && step !== 'handoff')) {
+        throw Error('请先进入爆后复盘的排烟与监测或出渣交接节点')
+      }
+      if (input.orbit !== undefined && !['start', 'stop', 'restore'].includes(input.orbit)) throw Error('环绕动作不可用')
+      if (input.chartView !== undefined && input.mode !== 'return-air') throw Error('图表视图仅用于回风浓度对照')
+      if ((input.windFocus !== undefined || input.windMotion !== undefined) && (input.mode !== 'wind-field' ||
+          (input.windFocus !== undefined && !windFocusModes.includes(input.windFocus)) ||
+          (input.windMotion !== undefined && !['play', 'pause'].includes(input.windMotion)))) throw Error('风场显示动作不可用')
+      if (input.thermalMotion !== undefined) {
+        const motion = input.thermalMotion
+        if (input.mode !== 'temperature' || !['play', 'pause', 'resume'].includes(motion) ||
+            input.chainage !== undefined || input.orbit !== undefined || input.section !== undefined) {
+          throw Error('热场播放适用于当前三维温度场')
+        }
+        if (motion === 'pause') review.stopThermalPlayback()
+        else {
+          const current = review.air.value.temperature?.seconds
+          const first = review.thermalSeconds[0]
+          const resumeAt = current === review.thermalSeconds.at(-1) ? first : current
+          await review.playThermal(input.seconds ?? (motion === 'resume' ? resumeAt ?? first : first))
+          if (currentBlastAirReview(review.taskId) !== review) throw Error('通风分析画面已切换')
+          if (input.locate !== false) review.locate('thermal-field')
+        }
+        const seconds = review.air.value.temperature?.seconds
+        const playing = review.thermalPlaying.value
+        const reply = seconds === undefined ? '当前还未打开三维温度场。'
+          : playing ? `从第 ${seconds} 秒按已有时间片播放温度场。` : `温度场停在第 ${seconds} 秒。`
+        return JSON.stringify({ ok: seconds !== undefined, taskId: review.taskId, thermalPlayback: { playing, seconds }, reply, summary: reply })
+      }
+      if (input.mode === 'local-air-window' || input.target === 'local-air-window') {
+        if (step !== 'handoff' || !['local-air-window', 'inspect'].includes(input.mode)) throw Error('请先进入出渣交接')
+        if (input.mode === 'local-air-window') await review.showLocalAirWindow(input.seconds, input.chainage, input.ductOutlet === true)
+        if (currentBlastAirReview(review.taskId) !== review) throw Error('通风分析画面已切换')
+        const local = review.localAirWindow()
+        if (!local) return JSON.stringify({ ok: false, action: 'review_blast_air', reason: '当前交接还未展开局部风温窗口。' })
+        const { samples, ...statistics } = local.reading
+        if (input.locate) review.locate('local-air-window')
+        const selected = local.selected
+        const reply = input.mode === 'inspect' && selected
+          ? `选中样点 ${chainageService.format(selected.chainage)}，风速 ${selected.speedMps.toFixed(2)} m/s，近似热场第 ${local.reading.seconds} 秒为 ${selected.temperatureC.toFixed(1)} °C。`
+          : `${input.mode === 'local-air-window' ? `已显示 ${chainageService.format(local.reading.center)} 的风温样点。` : ''}${describeLocalAir(local.reading)}`
+        return JSON.stringify({ ok: true, action: 'review_blast_air', taskId: review.taskId,
+          localAir: { ...statistics, visible: local.visible, selected: local.selected }, reply, summary: reply })
+      }
+      if (input.target === 'tunnel-section' || input.section !== undefined) {
+        if (step !== 'handoff' || input.mode !== 'inspect' || (input.section !== undefined && !['open', 'restore'].includes(input.section))) {
+          throw Error('请在出渣交接节点开启或恢复隧道侧剖')
+        }
+        if (input.section !== undefined) review.setTunnelSection(input.section === 'open')
+        const section = review.tunnelSection.value
+        if (section && input.orbit === undefined && input.locate === true) review.locate('tunnel-section')
+        const orbitBefore = review.orbit.state.value
+        const orbitCompleted = section && input.orbit === 'start' ? await review.orbitAround('tunnel-section', execution?.signal) : undefined
+        if (input.orbit === 'stop') review.orbit.stop()
+        if (input.orbit === 'restore') review.orbit.restore()
+        if (currentBlastAirReview(review.taskId) !== review) throw Error('通风分析画面已切换')
+        const reply = (input.orbit && section ? reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, '围岩与隧道侧剖') : '') + (section
+          ? `已显示 ${chainageService.format(section.start)}–${chainageService.format(section.end)} 围岩模型与隧道侧剖。${section.grade ? `本段设计围岩为 ${section.grade} 级。` : ''}围岩外包为示意。`
+          : input.section === 'restore' ? '已恢复完整洞壁。' : '当前显示完整洞壁。')
+        return JSON.stringify({ ok: true, taskId: review.taskId, section, reply, summary: reply })
+      }
+      const target = input.target ?? (input.mode === 'wind-field' ? 'wind-field' : undefined)
+      if (input.mode === 'wind-field') {
+        if ([input.seconds, input.chainage, input.caseId, input.pollutant].some(value => value !== undefined)) throw Error('风场为已有稳态 CFD 算例，当前支持展示段全段查询')
+        await review.ensureWindField()
+        if (input.windFocus !== undefined || input.windMotion !== undefined) review.setWindPresentation(input.windFocus, input.windMotion)
+      } else if (input.mode !== 'inspect') await review.show(input.mode, input.seconds, input.chainage, input.pollutant, input.caseId, input.chartView)
+      const observations = review.observations()
+      currentMuckingReview(review.taskId)?.updateAir(observations)
+      const state = review.state.value
+      if (input.orbit === undefined && input.locate === true) review.locate(target)
+      const orbitBefore = review.orbit.state.value
+      const orbitCompleted = input.orbit === 'start' ? await review.orbitAround(target, execution?.signal) : undefined
+      if (input.orbit === 'stop') review.orbit.stop()
+      if (input.orbit === 'restore') review.orbit.restore()
+      if (currentBlastAirReview(review.taskId) !== review || state !== review.state.value) throw Error('通风分析画面已切换')
+      if (target === 'wind-field') {
+        const wind = observations.wind
+        const windView = review.windPresentation()
+        const note = reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, '稳态 CFD 风场')
+        const emphasis = !wind ? '' : input.windFocus === 'streamlines'
+          ? `已突出通风版块流线。按源风向样点分组，共 ${wind.streamlineCount} 条。`
+          : input.windFocus === 'particles' ? `已突出动态粒子。场景有 ${wind.particleCount} 个粒子，当前${windView?.animated ? '正在按 CFD 插值轨迹播放' : '已暂停'}。`
+            : input.windFocus === 'vectors' ? `已突出风向矢量。当前有 ${wind.vectorCount} 条源数据矢量。`
+              : input.windFocus === 'samples' ? `已显示 ${wind.cellCount} 个 CFD 风速采样点。` : ''
+        const motion = input.windMotion && input.windFocus === 'overview' && wind
+          ? (windView?.streamlinePlayback === 'playing'
+            ? `已播放风场。当前同屏显示 ${wind.cellCount} 个 CFD 采样点、${wind.vectorCount} 支风向矢量和 ${wind.streamlineCount} 条流线。`
+            : '已暂停风场。采样点、风向矢量和流线保留在当前画面。')
+          : input.windMotion && input.windFocus === 'streamlines'
+            ? (windView?.streamlinePlayback === 'playing' ? '已播放风场流线。沿线标记示意风向。' : '已暂停风场流线。')
+          : input.windMotion ? wind?.particleCount ? (windView?.animated ? '已继续播放动态粒子。' : '已暂停动态粒子。')
+          : '当前风场未生成动态粒子。' : ''
+        const location = !note && !emphasis && input.locate ? '已定位稳态 CFD 风场。' : ''
+        const finding = wind ? describeSteadyWind(wind) : '当前稳态 CFD 风场尚未就绪。'
+        const reply = motion || `${note}${location}${emphasis || finding}`
+        return JSON.stringify({ ok: !!wind, action: 'review_blast_air', taskId: status.taskId, wind, windView, reply, summary: reply })
+      }
       const concentration = (value: number) => value > 0 && value < .01 ? '小于 0.01' : value.toFixed(2)
+      const highZones = state?.mode === 'return-air' && state.aboveReferenceM
+        ? (state.aboveReferenceM.length ? `当前 ${state.flow[state.caseId]} m³/s 工况超参考线采样区段为 ${state.aboveReferenceM.map(zone =>
+          `${chainageService.format(zone.start)}–${chainageService.format(zone.end)}`).join('、')}。`
+          : `当前 ${state.flow[state.caseId]} m³/s 工况在此时刻的全段样本均未超过示例参考线。`) : ''
       const summary = state?.mode === 'return-air'
-        ? `回风示例第 ${state.seconds} 秒，${chainageService.format(state.chainage)} 的 ${state.name} 在 ${state.flow.baseline} 与 ${state.flow.increased} m³/s 下分别为 ${concentration(state.at.baseline)} 和 ${concentration(state.at.increased)} mg/m³。当前工况峰值位于 ${chainageService.format(state.peak.chainage)}。`
+        ? `${input.chartView ? (state.chartView === 'profile' ? '已显示同一时刻的沿程浓度。' : '已显示所选测点的浓度时程。') : ''}回风示例第 ${state.seconds} 秒，${chainageService.format(state.chainage)} 的 ${state.name} 在 ${state.flow.baseline} 与 ${state.flow.increased} m³/s 下分别为 ${concentration(state.at.baseline)} 和 ${concentration(state.at.increased)} mg/m³。当前工况峰值位于 ${chainageService.format(state.peak.chainage)}。${highZones}`
         : state?.mode === 'cooling'
           ? `制冷对照示例第 ${state.seconds} 秒，在 ${chainageService.format(state.chainage)} 仅通风为 ${state.ventilationC.toFixed(2)} °C，加制冷为 ${state.cooledC.toFixed(2)} °C。`
           : state?.mode === 'temperature'
@@ -481,10 +643,18 @@ export const workflowTools: ToolRegistration[] = [
             : state?.mode === 'co'
               ? `CO 模拟第 ${state.seconds / 60} 分钟，全沿程峰值 ${concentration(state.peak.ppm)} ppm，距源掌子面 ${state.peak.distanceM} m。`
               : '当前分析数据尚未就绪。'
-      return JSON.stringify({ ok: true, action: 'review_blast_air', taskId: status.taskId, state,
+      const targetName = input.target === 'overview' ? '交接总览' : input.target === 'supply-route' ? '送风全段'
+        : input.target === 'supply-fan' ? '轴流风机与近机风筒'
+        : input.target === 'jet-fan' ? '洞顶射流风机' : input.target === 'blast-cloud' ? '爆后断面'
+        : input.target === 'high-zone' ? '超参考线采样区段' : input.target === 'duct' ? '风筒出口' : input.target === 'thermal-field' ? '三维温度场' : input.target === 'device' || state?.mode === 'temperature' ? '制冷站'
+        : input.target === 'peak' || state?.mode === 'co' ? '浓度峰值参照' : '当前采样站'
+      const orbitNote = reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, targetName)
+      const locationNote = input.orbit === undefined && input.locate === true ? `已定位${targetName}。` : ''
+      return JSON.stringify({ ok: true, action: 'review_blast_air', taskId: status.taskId, state, orbitSummary: orbitNote || undefined,
+        ...(step === 'handoff' && input.mode === 'inspect' && (locationNote || orbitNote) ? { reply: locationNote || orbitNote } : {}),
         availableSeconds: { co: review.coSeconds, temperature: review.thermalSeconds, cooling: review.coolingOptions()?.seconds,
           'return-air': review.returnOptions()?.seconds },
-        availableSites: { cooling: review.comparisonSites(), 'return-air': review.returnOptions()?.sites }, summary, engineeringAcceptance: 'not-verified' })
+        availableSites: { cooling: review.comparisonSites(), 'return-air': review.returnOptions()?.sites }, summary: `${orbitNote}${locationNote}${summary}`, engineeringAcceptance: 'not-verified' })
     },
   },
   {module:'common',tool:{name:'set_task_chart_review',description:'按当前已完成任务图表的实际支路名称和图表时间单位，选择显示序列、缩放时间区间；先读取图表状态，不能猜测支路或秒/分钟。不改源数组、三维模型或相机。',input_schema:{type:'object',properties:{owner:{type:'string'},visibleSeries:{type:'array',items:{type:'string'}},timeRange:{type:'array',items:{type:'number'},minItems:2,maxItems:2}},required:['owner']}},executor:async input=>{
@@ -705,7 +875,11 @@ export const workflowTools: ToolRegistration[] = [
           (!requestedTimes.length || selectedSlices.some(snapshot => !requestedTimes.includes(snapshot.time)))) {
         throw new Error('所选热场时间片与用户指定时间不一致，请明确时间，不能自动取最近值')
       }
-      if (resourceIds.length < 1 || resourceIds.length > 4) throw new Error('单次场景装配需要 1–4 个模型资源')
+      const handoff = constructionReviews['blast-handoff']
+      const handoffIds = handoff.steps[0].ids
+      const isHandoffEquipment = targetMileage === handoff.mileage && String(input.userRequest ?? '').startsWith(handoff.title) &&
+        resourceIds.length === handoffIds.length && handoffIds.every(id => resourceIds.includes(id))
+      if (resourceIds.length < 1 || (resourceIds.length > 4 && !isHandoffEquipment)) throw new Error('单次场景装配需要 1–4 个模型资源')
       const controller = getTaskWorkflowController()
       const report = execution?.onAssemblyProgress
       report?.({ phase: 'plan', objective: String(input.description ?? '').trim(), mileage: targetMileage, resources: resourceReasons })
@@ -769,11 +943,11 @@ export const workflowTools: ToolRegistration[] = [
         viewer.camera.moveRight(75)
         viewer.scene.requestRender()
       }
-      focusTarget()
+      if (!isTaskCameraHeld(viewer)) focusTarget()
       const outcome = await dispatchValidatedWorkflow(controller, prepared, report ? async (phase, step, status) => {
         const stepIndex = status.steps.findIndex(item => item.stepId === step.stepId)
         const resourceId = resourceIds[stepIndex]
-        if (phase === 'done' && resourceId && !viewer.isDestroyed()) {
+        if (phase === 'done' && resourceId && !viewer.isDestroyed() && !isTaskCameraHeld(viewer)) {
           const visibleIds = status.lastCompletedStage?.assembledResourceIds ?? []
           const camera = viewer.camera
           const currentView = () => ({
@@ -790,7 +964,7 @@ export const workflowTools: ToolRegistration[] = [
           }
         }
         report({ phase, stepId: step.stepId })
-        if (phase === 'done' && resourceId && document.visibilityState === 'visible') {
+        if (phase === 'done' && resourceId && document.visibilityState === 'visible' && !isTaskCameraHeld(viewer)) {
           // Leave the committed stage in view briefly before loading the next one.
           viewer.scene.requestRender()
           await new Promise<void>(resolve => setTimeout(resolve, 500))

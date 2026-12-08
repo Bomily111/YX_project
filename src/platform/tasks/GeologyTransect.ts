@@ -11,6 +11,12 @@ import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEvent
 import { applyTaskVolumeWindow } from './TaskVolumeCut'
 
 type Span = { start: number; end: number; label: string; color: string }
+export type GeologyReviewView = {
+  station: number
+  layerId?: string
+  windowM?: number
+  anomaly?: { start: number; end: number; label: string }
+}
 const layerLabels = {
   'rock.geophysical-grade': '融合围岩分级',
   'rock.tsp-hardness': 'TSP 坚硬度',
@@ -185,11 +191,14 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
   }
   function inspect() {
     const at = station.value
+    const anomalies = anomalySpans.filter(span => contains(span, at))
+    const nextAnomaly = !anomalies.length && contains(tspCoverage, at)
+      ? anomalySpans.filter(span => span.start > at).sort((a, b) => a.start - b.start)[0] : undefined
     const activeLayer = activeReviewRockLayer.value
     const layer = layers.find(layer => layer.id === activeLayer?.id)
     return { station: at, range, faces, support, designGrade: labelAt(designSpans, at), fusedGrade: labelAt(fusedSpans, at),
       tspCovered: contains(tspCoverage, at), temCovered: contains(temCoverage, at),
-      anomalies: anomalySpans.filter(span => contains(span, at)), tspCoverage, temCoverage,
+      anomalies, nextAnomaly, tspCoverage, temCoverage,
       layer: layer && { ...layer, covered: layer.range ? contains(layer.range, at) : undefined, asset: activeLayer?.asset },
       slice: { requestedLengthM: windowM.value, renderedLengthM: renderedWindow.value, issue: windowIssue.value || undefined },
       source: { design: designProfile.source.name, fused: fusedPath,
@@ -198,6 +207,11 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
   }
   const transect = {
     taskId, station, rows, range, faces, layers, select, locate, inspect, checkedPosition,
+    view(): GeologyReviewView {
+      const reading = inspect()
+      return { station: reading.station, layerId: reading.layer?.id,
+        windowM: reading.slice.requestedLengthM, anomaly: reading.anomalies[0] ?? reading.nextAnomaly }
+    },
     setLinks(enabled: boolean) {
       linksEnabled = enabled
       if (enabled) select(station.value)

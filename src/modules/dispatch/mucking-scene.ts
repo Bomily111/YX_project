@@ -3,9 +3,10 @@ import { chainageService } from '@/platform/coordinates/ChainageService'
 import { fitTaskCameraToViewport } from '@/platform/tasks/TaskViewport'
 import { markTaskStationCamera } from '@/platform/tasks/TaskCameraView'
 import { getFocusedTunnelSegment, getTunnelGlbSegment } from '@/utils/Common/DrawLine'
+import type { AirReviewLabels } from '@/platform/tasks/ConstructionReviewLabelLayout'
 
 /** Vehicle positions in the rehearsal layout use offsets from the YK face. */
-export function installMuckingScene(viewer: C.Viewer, face: number) {
+export function installMuckingScene(viewer: C.Viewer, face: number, labelLayout?: AirReviewLabels) {
   const owned: C.Entity[] = []
   const add = (options: C.Entity.ConstructorOptions) => {
     const entity = viewer.entities.add(options)
@@ -27,6 +28,7 @@ export function installMuckingScene(viewer: C.Viewer, face: number) {
   }
   const amber = C.Color.fromCssColorString('#f6ad43')
   const blue = C.Color.fromCssColorString('#41a9b9')
+  const routeColor = C.Color.fromCssColorString('#aa9877')
   const glass = C.Color.fromCssColorString('#426071')
   const rubber = C.Color.fromCssColorString('#29323a')
   function vehicle(kind: 'loader' | 'truck', station: number, group: C.Entity) {
@@ -58,11 +60,20 @@ export function installMuckingScene(viewer: C.Viewer, face: number) {
   }
   const standby = { loader: face - 34, truck: face - 44 }
   const loading = { loader: face - 6, truck: face - 14 }
+  const route = { start: standby.truck, end: loading.loader }
+  function routePoints({ start, end }: typeof route, elevation: number) {
+    const points = []
+    for (let station = start; station < end; station += 2) points.push(frameAt(station).at(0, 0, elevation))
+    points.push(frameAt(end).at(0, 0, elevation))
+    return points
+  }
   const index = getFocusedTunnelSegment()
   const shell = index === null ? undefined : getTunnelGlbSegment(index)
   const original = shell && C.Color.clone(shell.color)
   const faded = original?.withAlpha(Math.min(original.alpha, .065))
+  let groupLabel: C.Entity | undefined
   const dispose = () => {
+    if (groupLabel) labelLayout?.untrack(groupLabel)
     if (viewer.isDestroyed()) return
     if (shell && original && !shell.isDestroyed() && C.Color.equals(shell.color, faded)) shell.color = original
     for (const entity of owned) viewer.entities.remove(entity)
@@ -75,10 +86,27 @@ export function installMuckingScene(viewer: C.Viewer, face: number) {
       vehicle(kind, standby[kind], waiting)
       vehicle(kind, loading[kind], planned)
     }
-    const points = []
-    for (let station = standby.truck; station <= loading.loader; station += 2) points.push(frameAt(station).at(0, 0, .22))
-    add({ name: '出渣计划路线', polyline: { positions: points, width: 3, arcType: C.ArcType.NONE,
-      material: new C.PolylineDashMaterialProperty({ color: blue, dashLength: 12 }) } })
+    if (labelLayout) {
+      groupLabel = add({ label: { text: '出渣车辆', font: '600 13px Microsoft YaHei', fillColor: C.Color.fromCssColorString('#ffe1ab'),
+        showBackground: true, backgroundColor: C.Color.fromCssColorString('#122b3c'), pixelOffset: new C.Cartesian2(0, 20),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      } })
+      labelLayout.track(groupLabel)
+    }
+    add({ name: '出渣计划路线', polyline: { positions: routePoints(route, .22), width: 3, arcType: C.ArcType.NONE,
+      material: new C.PolylineDashMaterialProperty({ color: routeColor, dashLength: 12 }) } })
+    const overlapLines: C.Entity[] = []
+    function markOverlaps(spans: readonly (typeof route)[]) {
+      for (const entity of overlapLines.splice(0)) {
+        viewer.entities.remove(entity)
+        owned.splice(owned.indexOf(entity), 1)
+      }
+      for (const span of spans) overlapLines.push(add({ name: '出渣路线与 CO 超线采样重叠区', polyline: {
+        positions: routePoints(span, .27), width: 6, arcType: C.ArcType.NONE,
+        material: new C.PolylineOutlineMaterialProperty({ color: amber, outlineColor: C.Color.fromCssColorString('#243140'), outlineWidth: 1 }),
+      } }))
+      viewer.scene.requestRender()
+    }
     if (shell && faded) shell.color = faded
     let preview = false
     let locatedCamera: C.Cartesian3 | undefined
@@ -88,23 +116,31 @@ export function installMuckingScene(viewer: C.Viewer, face: number) {
       preview = isPlanned
       waiting.show = !preview
       planned.show = preview
+      const layout = preview ? loading : standby
+      if (groupLabel) {
+        groupLabel.position = new C.ConstantPositionProperty(frameAt((layout.loader + layout.truck) / 2).at(0, 0, 1.5))
+        labelLayout?.schedule()
+      }
       if (follow) locate()
       viewer.scene.requestRender()
-      return preview ? loading : standby
+      return layout
     }
-    function locate() {
+    function locate(target: 'vehicles' | 'route' = 'vehicles') {
       const layout = preview ? loading : standby
-      const frame = frameAt((layout.loader + layout.truck) / 2)
-      const sphere = new C.BoundingSphere(frame.at(0, .4, 1.1), 8)
+      const overview = target === 'route'
+      const center = overview ? (route.start + route.end) / 2 : (layout.loader + layout.truck) / 2
+      const frame = frameAt(center)
+      const radius = overview ? (route.end - route.start) / 2 + 3 : 8
+      const sphere = new C.BoundingSphere(frame.at(0, .4, 1.1), radius)
       viewer.camera.cancelFlight()
-      viewer.camera.viewBoundingSphere(sphere, new C.HeadingPitchRange(frame.heading + 1.25, -.32, 26))
+      viewer.camera.viewBoundingSphere(sphere, new C.HeadingPitchRange(frame.heading + 1.25, overview ? -.55 : -.32, overview ? 64 : 26))
       viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
       markTaskStationCamera(viewer)
       fitTaskCameraToViewport(viewer, sphere)
-      locatedCamera = C.Cartesian3.clone(viewer.camera.positionWC)
+      locatedCamera = overview ? undefined : C.Cartesian3.clone(viewer.camera.positionWC)
       viewer.scene.requestRender()
     }
-    return { show, locate, dispose }
+    return { route, show, locate, markOverlaps, dispose }
   } catch (error) {
     dispose()
     throw error

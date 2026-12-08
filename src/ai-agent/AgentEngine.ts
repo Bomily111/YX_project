@@ -16,13 +16,13 @@ import {formatSupportInspection} from './SupportInspectionReply'
 import {wantsAssemblyThenVisualReview,wantsOverviewThenDetail} from './AgentDispatchIntent'
 import { tunnelSectionIntent } from '@/platform/tasks/TunnelSectionIntent'
 import {getTaskWorkflowController,hasTaskWorkflowController} from '@/platform/tasks/TaskWorkflowBridge'
-import { constructionReview, constructionReviews, resolveConstructionReviewRequest } from '@/platform/tasks/ConstructionReview'
-import { resolveReviewFollowUp } from './ConstructionReviewFollowUp'
+import { constructionReview, constructionReviews, geologySupportRelation, resolveConstructionReviewRequest, reviewSupportComponents } from '@/platform/tasks/ConstructionReview'
+import { requestedReturnAirFrame, resolveReviewFollowUp } from './ConstructionReviewFollowUp'
 
 interface StreamCallbacks {
   onText: (delta: string) => void
   onAssemblyPlanning?: () => void
-  onToolUse?: (tool: ToolUseBlock) => Promise<string>
+  onToolUse?: (tool: ToolUseBlock, signal?: AbortSignal) => Promise<string>
   onSceneObservation?: (label: string, signal: AbortSignal) => Promise<void>
   onComplete: (fullText: string) => void
   onError: (error: Error) => void
@@ -175,18 +175,24 @@ export class AgentEngine {
       const runReviewTool = async (name: string, input: Record<string, unknown>) => {
         const call: ToolUseBlock = { type: 'tool_use', id: `construction-review-${Date.now()}-${this.messages.length}`, name, input }
         this.messages.push({ role: 'assistant', content: '', tool_calls: [call] })
-        const output = callbacks.onToolUse ? await callbacks.onToolUse(call) : await executeTool(name, input)
+        const output = callbacks.onToolUse ? await callbacks.onToolUse(call, signal) : await executeTool(name, input, { signal })
         this.messages.push({ role: 'tool', content: output, tool_call_id: call.id, name })
         return output
       }
       if (reviewIntent) {
         this.pendingSceneRequest = undefined
         const automatic = reviewIntent.start && !reviewIntent.experiment && !/仅启动|只启动|先只看/.test(userMessage)
-        const compareResponse = /分步响应|应力|位移|沉降/.test(userMessage)
+        const wantsOrbit = /环绕/.test(userMessage) && !/(?:不|别|免|取消|跳过|无需|不用).{0,4}环绕/.test(userMessage)
+        const compareResponse = /分步响应|应力|位移|沉降/.test(userMessage) || (wantsOrbit && /拱脚|拱顶/.test(userMessage))
+        const orbitDuct = wantsOrbit && /风筒/.test(userMessage)
+        const orbitCoolingStation = wantsOrbit && /制冷站/.test(userMessage)
         const requests = automatic ? constructionReviews[reviewIntent.kind].steps
           .filter(step => step.key !== 'response' || compareResponse)
           .map((step, index) => index === 0 ? userMessage : step.key === 'response' ? '查看分步响应' : '下一步') : [userMessage]
         const findings: string[] = []
+        const completedStages: string[] = []
+        let conclusion: string | undefined
+        let blastBrief: string | undefined
         for (const [index, request] of requests.entries()) {
           if (signal.aborted) break
           const output = await runReviewTool('run_construction_review', { userRequest: request })
@@ -201,44 +207,141 @@ export class AgentEngine {
             findings.push(`复核未完成：${result.reason ?? '请核对任务状态'}`)
             break
           }
-          findings.push(automatic ? result.summary.replace('｜', ' · ') : result.summary)
-          if (automatic && result.step === 'response' && result.responseReady) {
+          const airWarning = result.airWarnings?.length ? `\n${result.airWarnings.join('、')}。` : ''
+          if (!automatic) {
+            findings.push(`${result.handoff?.brief ?? result.summary}${airWarning}`)
+            continue
+          }
+          const step = constructionReviews[reviewIntent.kind].steps[index]
+          completedStages.push(step.label)
+          const stageDetail: string = result.summary.slice(result.summary.indexOf('｜') + 1)
+          if (result.step === 'candidate') {
+            const selection = constructionReview.value
+            const supportEvidence = selection?.supportEvidence
+            const original = supportEvidence?.baseline, proposed = supportEvidence?.candidate
+            const added = original && proposed ? reviewSupportComponents.filter(({ key }) => !original.includes(key) && proposed.includes(key)) : []
+            if (added.length) findings.push(`同一支护段中，拟变更模型显示额外的${added.map(({ label }) => label).join('、')}分组。`)
+            const relation = geologySupportRelation(selection)
+            if (relation) findings.push(relation)
+            findings.push(stageDetail)
+            const reference = selection?.geologyView?.anomaly ? '先用保留的围岩异常参照核对本轮开挖记录' : '先核对本轮地质编录和开挖记录'
+            conclusion = `${reference}，再对照初支图和监测确定是否调整。实际变更需现场资料和审批确认。`
+          }
+          if (result.step === 'opening-profile') findings.push(stageDetail)
+          if (result.step === 'handoff') {
+            blastBrief = `${result.handoff?.brief ?? '交接状态待确认。'}${airWarning}`
+          }
+          if (result.step === 'response' && result.responseReady) {
             await callbacks.onSceneObservation?.('上台阶初支后', signal)
             if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
-            const comparison = await runReviewTool('review_bench_response', { phase: 'middle-excavated' })
-            if (comparison.startsWith('{')) {
-              const state = JSON.parse(comparison)
-              if (state.summary) findings.push(state.summary)
+            const point = /拱脚/.test(userMessage) ? 'springline' : /拱顶/.test(userMessage) ? 'crown' : undefined
+            const comparison = await runReviewTool('review_bench_response', {
+              phase: 'middle-excavated', point, orbit: wantsOrbit ? 'start' : undefined,
+              stressView: /应力变化图|应力差值/.test(userMessage) ? 'change' : undefined,
+            })
+            const state = comparison.startsWith('{') ? JSON.parse(comparison) : undefined
+            if (state?.ok && state.summary) findings.push(state.summary)
+            else findings.push(`分步响应未完成。${state?.reason ?? comparison}`)
+          }
+          if (result.step === 'response' && !result.responseReady) findings.push(result.summary)
+          if (result.step === 'handoff' && /待命.{0,8}装运/.test(userMessage) && result.handoff?.at?.kind === 'handoff') {
+            const waitingOutput = await runReviewTool('review_mucking_dispatch', { event: 'sampling', locate: true })
+            const waiting = waitingOutput.startsWith('{') ? JSON.parse(waitingOutput).at : undefined
+            if (waiting?.kind === 'sampling') await callbacks.onSceneObservation?.('车辆待命', signal)
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
+            if (waiting?.kind === 'sampling') {
+              const loadingOutput = await runReviewTool('review_mucking_dispatch', { event: 'handoff', locate: true })
+              const loading = loadingOutput.startsWith('{') ? JSON.parse(loadingOutput).at : undefined
+              if (loading?.kind === 'handoff') {
+                await callbacks.onSceneObservation?.('车辆装运预演', signal)
+                findings.push(`出渣演练从起爆后第 ${waiting.minute} 分钟的车辆待命，切到第 ${loading.minute} 分钟的装运位置，场景保留通风状态。`)
+              }
             }
           }
+          if (result.step === 'handoff' && !signal.aborted && constructionReview.value?.taskId === result.taskId) {
+            await runReviewTool('review_blast_air', { mode: 'inspect', locate: true, target: 'overview' })
+          }
           if (index === requests.length - 1) continue
-          const step = constructionReviews[reviewIntent.kind].steps[index]
           await callbacks.onSceneObservation?.(step.label, signal)
           if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
           if (step.key === 'reveal') {
             const geology = await runReviewTool('review_geology_transect', {})
-            if (geology.startsWith('{')) {
-              const observation = JSON.parse(geology)
-              if (observation.ok && observation.summary) findings.push(observation.summary)
-            }
-          }
-          if (step.key === 'ventilation' && /气体|粉尘|NO[₂2]|浓度达标/.test(userMessage)) {
-            for (const [pollutant, label] of [['co','CO 风量对照'],['no2','NO₂ 风量对照'],['dust','呼吸性粉尘风量对照']] as const) {
-              if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
-              const output = await runReviewTool('review_blast_air', { mode: 'return-air', pollutant, locate: true })
-              if (output.startsWith('{') && JSON.parse(output).state?.pollutant === pollutant) await callbacks.onSceneObservation?.(label, signal)
-              else findings.push(`${label}未能完成展示。`)
+            const observation = geology.startsWith('{') ? JSON.parse(geology) : undefined
+            if (observation?.ok) {
+              findings.push(observation.summary)
+              const layers = [
+                [/完整度|完整性/, 'rock.tsp-integrity', 'TSP 完整度窗口', observation.tspCovered],
+                [/坚硬度/, 'rock.tsp-hardness', 'TSP 坚硬度窗口', observation.tspCovered],
+                [/\bTEM\b/i, 'rock.tem-resistivity', 'TEM 视电阻率窗口', observation.temCovered],
+              ] as const
+              const renderedLayers: string[] = []
+              const isCurrentReveal = () => !signal.aborted && constructionReview.value?.taskId === result.taskId && constructionReview.value.stepIndex === index
+              for (const [requested, layer, label, covered] of layers) {
+                if (!isCurrentReveal()) break
+                if (!requested.test(userMessage)) continue
+                if (!covered) {
+                  findings.push(`当前观察断面超出${label.replace('窗口', '')}覆盖。`)
+                  continue
+                }
+                const output = await runReviewTool('review_geology_transect', {
+                  layer, station: observation.station, windowM: 6, locate: renderedLayers.length === 0,
+                })
+                const reading = output.startsWith('{') ? JSON.parse(output) : undefined
+                if (reading?.ok && reading.layer?.id === layer && reading.slice?.renderedLengthM > 0) {
+                  renderedLayers.push(reading.layer.label)
+                  await callbacks.onSceneObservation?.(label, signal)
+                } else findings.push(`${label}未能显示。${reading?.slice?.issue ?? reading?.reason ?? (reading ? '' : output)}`)
+              }
+              if (!isCurrentReveal()) break
+              if (renderedLayers.length) findings.push(`已在同一站位的 6 m 窗口对照${renderedLayers.join('、')}，并保留设计与融合等级的二维分段。`)
+              if (/定位.{0,8}异常段|保留异常段参照/.test(userMessage)) {
+                const anomaly = observation.anomalies?.[0] ?? observation.nextAnomaly
+                if (anomaly) {
+                  const station = (anomaly.start + anomaly.end) / 2
+                  const windowM = Math.max(2, Math.min(30, Math.ceil(anomaly.end - anomaly.start) + 1))
+                  const output = await runReviewTool('review_geology_transect', { layer: 'rock.tsp-anomaly', station, windowM, locate: true })
+                  const selected = output.startsWith('{') ? JSON.parse(output) : undefined
+                  if (selected?.ok && selected.anomalies?.some(({ label }: { label: string }) => label === anomaly.label)) {
+                    await callbacks.onSceneObservation?.('TSP 异常段位置', signal)
+                  } else findings.push(`TSP 异常段未能定位。${selected?.reason ?? (selected ? '' : output)}`)
+                } else findings.push('当前观察范围没有可定位的 TSP 异常段。')
+              }
+            } else {
+              findings.push(`围岩纵向资料未能读取。${observation?.reason ?? geology}`)
             }
             if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
           }
-          if (step.key === 'ventilation' && /温度|热场|制冷/.test(userMessage)) {
+          if (step.key === 'ventilation' && /风场|流场|风向矢量/.test(userMessage)) {
+            const output = await runReviewTool('review_blast_air', { mode: 'wind-field', locate: true })
+            const reading = output.startsWith('{') ? JSON.parse(output) : undefined
+            if (reading?.ok && reading.wind) await callbacks.onSceneObservation?.('稳态 CFD 风场', signal)
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+          }
+          if (step.key === 'ventilation' && /回风|\bCO\b|气体|粉尘|NO[₂2]|浓度达标/i.test(userMessage)) {
+            const frame = requestedReturnAirFrame(userMessage)
+            for (const [pollutant, label] of [['co','CO 风量对照'],['no2','NO₂ 风量对照'],['dust','呼吸性粉尘风量对照']] as const) {
+              if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+              const output = await runReviewTool('review_blast_air', { mode: 'return-air', pollutant, ...frame, locate: pollutant !== 'co',
+                chartView: pollutant === 'co' || /沿程分布|沿程对照/.test(userMessage) ? 'profile' : 'time',
+              })
+              const reading = output.startsWith('{') ? JSON.parse(output).state : undefined
+              if (reading?.pollutant === pollutant) {
+                if (pollutant === 'co' && !signal.aborted) await runReviewTool('review_blast_air', {
+                  mode: 'inspect', locate: true, target: reading.aboveReferenceM?.length ? 'high-zone' : 'reading',
+                })
+                await callbacks.onSceneObservation?.(label, signal)
+              } else findings.push(`${label}未能完成展示。${output.startsWith('{') ? '' : output}`)
+            }
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
+          }
+          if (step.key === 'ventilation' && (/温度|热场|制冷/.test(userMessage) || orbitDuct)) {
             const thermalOutput = await runReviewTool('review_blast_air', { mode: 'temperature', seconds: 600, locate: true })
             if (thermalOutput.startsWith('{') && JSON.parse(thermalOutput).state?.mode === 'temperature') {
               await callbacks.onSceneObservation?.('温度与制冷站', signal)
             }
             else findings.push('温度与制冷站未能完成展示。')
             if (signal.aborted || constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
-            if (/制冷对照|对照.{0,14}制冷|比较.{0,14}制冷|开不开制冷/.test(userMessage)) {
+            if (orbitDuct || /制冷对照|对照.{0,14}制冷|比较.{0,14}制冷|开不开制冷/.test(userMessage)) {
               const comparison = await runReviewTool('review_blast_air', { mode: 'cooling', seconds: 240, locate: true })
               if (comparison.startsWith('{') && JSON.parse(comparison).state?.mode === 'cooling') {
                 await callbacks.onSceneObservation?.('通风与制冷对照', signal)
@@ -246,8 +349,25 @@ export class AgentEngine {
               if (constructionReview.value?.taskId !== result.taskId || constructionReview.value.stepIndex !== index) break
             }
           }
+          if (step.key === 'ventilation' && wantsOrbit && !signal.aborted && constructionReview.value?.taskId === result.taskId) {
+            const target = orbitDuct ? 'duct' : orbitCoolingStation ? 'device' : 'reading'
+            const orbit = await runReviewTool('review_blast_air', { mode: 'inspect', orbit: 'start', target })
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
+            if (orbit.startsWith('{')) {
+              const observation = JSON.parse(orbit)
+              if (observation.ok) {
+                if (observation.orbitSummary) findings.push(observation.orbitSummary)
+                await callbacks.onSceneObservation?.('环绕后的通风重点', signal)
+              } else findings.push(observation.reason ?? '通风重点环绕未完成。')
+            } else findings.push(orbit)
+            if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
+          }
         }
-        const summary = findings.join('\n\n')
+        const summary = automatic && blastBrief ? `**复盘结论**\n${blastBrief}` : automatic ? [
+          conclusion && `**复盘结论**\n${conclusion}`,
+          completedStages.length && `**已完成节点**\n${completedStages.join(' → ')}`,
+          findings.length && `${completedStages.length ? '**场景证据与待查项**\n' : ''}${findings.join('\n\n')}`,
+        ].filter(Boolean).join('\n\n') : findings.join('\n\n')
         this.addMessage('assistant', summary)
         callbacks.onText(summary)
         callbacks.onComplete(summary)
@@ -257,7 +377,7 @@ export class AgentEngine {
       if (followUp) {
         const output = await runReviewTool(followUp.name, followUp.input)
         const result = output.startsWith('{') ? JSON.parse(output) : undefined
-        const summary = result?.summary ?? result?.reason ?? (result ? '当前画面已更新。' : output)
+        const summary = result?.reply ?? result?.summary ?? result?.reason ?? (result ? '当前画面已更新。' : output)
         this.addMessage('assistant', summary)
         callbacks.onText(summary)
         callbacks.onComplete(summary)

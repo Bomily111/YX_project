@@ -1,13 +1,16 @@
 import type { AirObservations } from './BlastAirReview'
+import type { GeologyReviewView } from './GeologyTransect'
 import { readonly, shallowRef } from 'vue'
 import type { ReviewWorkfaceView, TaskView } from './TaskCameraView'
 import { WORKFACE_SURFACE_ID } from '@/modules/rock/native-model-resources'
+import { chainageService } from '@/platform/coordinates/ChainageService'
 
-const blastReview = ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis'] as const
+const blastReview = ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis',
+  'ventilation.axial-fan', 'ventilation.axial-fan-duct'] as const
 const geologyReview = (support: string) => ['rock.three-bench', support, 'blast.design-data', 'rock.reveal-interpretation']
 
-export const geologyReviewRequest = '做一次 YK2+244 班组交底演练。假设这轮挖完后，前面露出的岩面和原先预计的不一样。先看掌子面、围岩和爆后断面，再在同一位置对照 ZZ-IVb 与 ZZ-Va 初支。最后用计算示例看上台阶初支后、中台阶开挖后拱脚应力和拱顶位移怎么变，说清下一班还要核对哪些资料。'
-export const blastHandoffReviewRequest = '在 YK4+000 做爆后排烟与出渣交接。结合断面、风机和制冷站，对照不同风量下的气体、粉尘和开不开制冷时的温度，再演示两辆出渣设备的位置，说清交接还差哪些现场记录。'
+export const geologyReviewRequest = '在 YK2+244 做地质揭示后的开挖与支护变更复核。对照掌子面、三台阶、爆后断面和两版初支。在同一观察窗口比较围岩等级、TSP 完整度、坚硬度和 TEM 视电阻率，定位 TSP 异常段并保留参照。看应力变化图和拱顶沉降，慢速环绕查看拱脚和分部初支，说清调整依据与待查资料。'
+export const blastHandoffReviewRequest = '在 YK4+000 做爆后排烟与出渣交接。对照不同风量的气体、粉尘和制冷温度，定位 CO 超线区，慢速环绕风筒出口。演示车辆待命与装运，说清还缺哪些现场记录。'
 
 export const constructionReviews = {
   'geology-change': {
@@ -62,7 +65,7 @@ export type ReviewSupportVersion = 'baseline' | 'candidate'
 export type ReviewSupportEvidence = Partial<Record<ReviewSupportVersion, readonly string[]>>
 export type ConstructionReviewSelection = ConstructionReviewNode & {
   airObservations?: AirObservations
-  geologyStation?: number
+  geologyView?: GeologyReviewView
   references: readonly ConstructionReviewReference[]
   assemblyOnly?: boolean
   restoreAssemblyView?: () => void
@@ -74,6 +77,7 @@ export type ConstructionReviewSelection = ConstructionReviewNode & {
   supportEvidence?: ReviewSupportEvidence
   supportComponent?: ReviewSupportComponent
   supportDetailView?: boolean
+  restoreSupportOverview?: () => void
   keepComparisonCamera?: boolean
   workfaceView?: ReviewWorkfaceView
 }
@@ -82,6 +86,18 @@ export function reviewStationGap(references: readonly ConstructionReviewReferenc
   const cloud = references.find(reference => reference.role === 'blast-cloud')
   const fan = references.find(reference => reference.role === 'jet-fan')
   return cloud && fan ? Math.abs(cloud.start - fan.start) : undefined
+}
+
+export function geologySupportRelation(selection: ConstructionReviewSelection | undefined) {
+  const anomaly = selection?.geologyView?.anomaly
+  const support = selection?.references.find(reference => reference.role === 'support-span')
+  if (!anomaly || support?.end === undefined) return
+  const anomalySpan = `${chainageService.format(anomaly.start)}–${chainageService.format(anomaly.end)}`
+  const ahead = anomaly.start - support.end
+  const behind = support.start - anomaly.end
+  const relation = ahead > 0 ? `距初支展示段末端向前 ${+ahead.toFixed(2)} m`
+    : behind > 0 ? `距初支展示段起点向后 ${+behind.toFixed(2)} m` : '与初支展示段里程相交'
+  return `围岩参照 ${anomaly.label} ${anomalySpan}，${relation}。`
 }
 
 export const blastHandoffEvents = [
@@ -98,13 +114,15 @@ export function publishConstructionReview(value: ConstructionReviewSelection) { 
 export function selectReviewSupportComponent(current: ConstructionReviewSelection, component?: ReviewSupportComponent) {
   const active = selection.value
   if (active?.taskId !== current.taskId || active.stepIndex !== current.stepIndex) return
-  publishConstructionReview({ ...active, supportComponent: component, supportDetailView: component ? active.supportDetailView : undefined })
+  publishConstructionReview({ ...active, supportComponent: component, supportDetailView: component ? active.supportDetailView : undefined,
+    restoreSupportOverview: component ? active.restoreSupportOverview : undefined })
 }
 
-export function toggleReviewSupportDetailView(current: ConstructionReviewSelection) {
+export function toggleReviewSupportDetailView(current: ConstructionReviewSelection, captureOverview: () => () => void) {
   const active = selection.value
   if (active?.taskId !== current.taskId || active.stepIndex !== current.stepIndex || !active.supportComponent) return
-  publishConstructionReview({ ...active, supportDetailView: !active.supportDetailView })
+  publishConstructionReview({ ...active, supportDetailView: !active.supportDetailView,
+    restoreSupportOverview: active.supportDetailView ? undefined : captureOverview() })
 }
 
 type ConstructionReviewIntent = Pick<ConstructionReviewNode, 'kind' | 'stepIndex'> & {
@@ -170,6 +188,8 @@ export function resolveConstructionReviewRequest(request: string, current: Const
       referenceLinks: phrase.startsWith('开启') }
   }
   const steps = constructionReviews[current.kind].steps
+  if (current.kind === 'blast-handoff' && steps[current.stepIndex]?.key === 'handoff' &&
+      /^回看(?:爆后断面|排烟(?:与监测)?)$/.test(phrase)) return
   if (current.kind === 'geology-change') {
     if (/^(正视|斜视)掌子面$/.test(phrase)) {
       const stepIndex = steps.findIndex(step => step.key === 'workface')

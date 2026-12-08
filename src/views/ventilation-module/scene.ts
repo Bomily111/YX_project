@@ -2,7 +2,7 @@ import * as Cesium from 'cesium'
 import { enableUndergroundTerrainBackground } from '@/utils/Common/UndergroundTerrain'
 import { captureVentilationFrame } from './spatialFrame'
 import { viewerService } from '@/platform/viewer/ViewerService'
-import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
+import { createScreenSpaceEventHandler, modelControlPivotPickId } from '@/platform/input/ScreenSpaceEventRegistry'
 
 interface ViewerSnapshot {
   backgroundColor: Cesium.Color
@@ -268,6 +268,7 @@ export function installModelControls(
   const handler = createScreenSpaceEventHandler(owner, canvas)
   const pivotPoints = scene.primitives.add(new Cesium.PointPrimitiveCollection())
   const pivotPoint = pivotPoints.add({
+    id: modelControlPivotPickId,
     position: pivot,
     pixelSize: 14,
     color: Cesium.Color.fromCssColorString('#00eaff').withAlpha(0.92),

@@ -17,11 +17,27 @@ const geologyLayers = [
   [/TSP.{0,8}异常/i, 'rock.tsp-anomaly'],
 ] as const
 
+const airTime = /(\d+(?:\.\d+)?)\s*(秒|分钟|min(?:utes?)?|s(?:ec(?:onds?)?)?)(?![A-Za-z])/i
+const airFlow = /(?<!\d)(40|70)\s*(?:m3\s*\/\s*s|立方米\s*(?:\/|每)秒)/i
+function airSeconds(text: string) {
+  const time = text.match(airTime)
+  return time ? Number(time[1]) * (/分钟|min/i.test(time[2]) ? 60 : 1) : undefined
+}
+
+export function requestedReturnAirFrame(message: string) {
+  const clauses = message.normalize('NFKC').split(/[。！？；，!?;,\n]/)
+  const seconds = clauses.filter(clause => /回风|\bCO\b|气体|粉尘|浓度|NO2/i.test(clause))
+    .map(airSeconds).find(time => time !== undefined)
+  const flows = new Set(clauses.filter(clause => /回风|风量|风速|工况|\bCO\b/i.test(clause))
+    .flatMap(clause => [...clause.matchAll(new RegExp(airFlow, 'gi'))].map(match => match[1])))
+  return { seconds, caseId: flows.size !== 1 ? undefined : flows.has('70') ? 'increased' : 'baseline' }
+}
+
 /** Explicit display operations within a review use the current validated scene. */
 export function resolveReviewFollowUp(message: string, active?: ConstructionReviewSelection): ReviewFollowUp | undefined {
   if (!active || active.assemblyOnly) return
   const text = message.normalize('NFKC').trim()
-  if (!/^(?:请|帮我)?\s*(?:看|查看|回看|切|换|定位|剖切|恢复全段|只读|仅查询|查一下)/.test(text) ||
+  if (!/^(?:请|帮我)?\s*(?:看|查看|回看|比较|切|换|定位|剖切|打开|开启|关闭|恢复完整洞壁|恢复全段|恢复施工步应力|环绕|三维环绕|停止环绕|恢复环绕前|清除(?:断面)?选点|取消(?:断面)?选点|只读|仅查询|查一下|暂停|继续播放|播放)/.test(text) ||
       /不执行|不切换|先别|暂不|不要|不用|无需|方案|如何|为什么|新工点|重建|整个隧道/.test(text)) return
   const stage = constructionReviews[active.kind].steps[active.stepIndex]?.key
   const locations = findMainCenterlineMileageLabels(text)
@@ -29,6 +45,7 @@ export function resolveReviewFollowUp(message: string, active?: ConstructionRevi
   const site = locations.length === 1 ? chainageService.toCanonicalChainage(locations[0]) : undefined
   const readOnly = /只读|仅查询/.test(text)
   const locate = /定位|聚焦/.test(text)
+  const orbit = /恢复环绕前/.test(text) ? 'restore' : /停止环绕/.test(text) ? 'stop' : /环绕/.test(text) ? 'start' : undefined
   if (stage === 'reveal') {
     const layer = geologyLayers.find(([pattern]) => pattern.test(text))?.[1]
     if (readOnly) return layer || /围岩|断面|里程|图层/.test(text) ? { name: 'review_geology_transect', input: {} } : undefined
@@ -40,33 +57,101 @@ export function resolveReviewFollowUp(message: string, active?: ConstructionRevi
   }
   if (stage === 'response') {
     const view = /纵向|纵剖/.test(text) ? 'longitudinal' : /断面/.test(text) ? 'section' : undefined
+    const stressView = /施工步应力|单步应力|恢复.{0,4}应力图/.test(text) ? 'phase' : /应力变化|应力差值|[Δδ]σz/i.test(text) ? 'change' : undefined
     const point = /右拱脚/.test(text) ? 'springline' : /拱顶/.test(text) ? 'crown' : undefined
     const phase = /中台阶.{0,4}(?:挖后|开挖后)/.test(text) ? 'middle-excavated'
       : /上台阶.{0,5}初支后/.test(text) ? 'upper-support' : undefined
     const scheme = /ZZ-IVb|220\s*(?:mm|毫米)/i.test(text) ? 'ivb-arch'
       : /ZZ-Va|260\s*(?:mm|毫米)/i.test(text) ? 'va-arch' : undefined
-    if (readOnly) return /应力|沉降|响应|喷层|厚度/.test(text) ? { name: 'review_bench_response', input: {} } : undefined
-    if (site === undefined && (phase || view || point || (scheme && /喷层|算例|厚度/.test(text)))) {
-      return { name: 'review_bench_response', input: { phase, scheme, point, locate: view ?? (locate && point ? 'section' : undefined) } }
+    if (readOnly) return /应力|沉降|响应|喷层|厚度|单元/.test(text) ? { name: 'review_bench_response', input: {} } : undefined
+    if (site === undefined || site === 2250) {
+      if (/^(?:请|帮我)?\s*(?:清除|取消)(?:断面)?选点/.test(text)) return { name: 'review_bench_response', input: { clearCell: true } }
+      if (/查.{0,5}(?:现选|选中|当前)单元/.test(text)) return { name: 'review_bench_response', input: {} }
+    }
+    if ((site === undefined || site === 2250) && (stressView || orbit || phase || view || point || (scheme && /喷层|算例|厚度/.test(text)))) {
+      return { name: 'review_bench_response', input: { phase: stressView === 'change' ? undefined : phase, scheme, point, orbit, stressView,
+        locate: orbit ? undefined : view ?? (locate && point ? 'section' : undefined) } }
     }
   }
-  if (stage === 'ventilation') {
-    const time = text.match(/(\d+(?:\.\d+)?)\s*(秒|分钟|min(?:utes?)?|s(?:ec(?:onds?)?)?)(?![A-Za-z])/i)
-    const seconds = time ? Number(time[1]) * (/分钟|min/i.test(time[2]) ? 60 : 1) : undefined
+  if (stage === 'handoff') {
+    const localWindAndHeat = /局部风温|风温窗口/.test(text) ||
+      (/风速|风场/.test(text) && /温度|热场/.test(text) && (site !== undefined || /风筒出口|出风口/.test(text)))
+    if (localWindAndHeat || (site !== undefined && /温度场|热场|温度断面/.test(text) && !/制冷对照|通风与制冷/.test(text))) {
+      return { name: 'review_blast_air', input: { mode: readOnly ? 'inspect' : 'local-air-window', target: 'local-air-window',
+        seconds: readOnly ? undefined : airSeconds(text), chainage: readOnly ? undefined : site, locate: !readOnly,
+        ductOutlet: !readOnly && /风筒出口|出风口/.test(text) ? true : undefined } }
+    }
+    if (site === undefined && /围岩(?:模型|纵剖)|隧道侧剖|隧道纵剖|完整洞壁/.test(text)) {
+      const restore = /关闭|恢复完整洞壁/.test(text)
+      return { name: 'review_blast_air', input: { mode: 'inspect', target: 'tunnel-section',
+        section: readOnly || orbit === 'restore' || orbit === 'stop' ? undefined : restore ? 'restore' : 'open',
+        locate: !readOnly && !restore && !orbit, orbit: readOnly ? undefined : orbit } }
+    }
+    if (/通风.{0,3}(依据|详情|数值)|交接依据|交接数据|完整结果|详细数值/.test(text)) return { name: 'review_mucking_dispatch', input: { detail: true } }
+    if (/送风全段|通风全段|整段风筒/.test(text)) return { name: 'review_blast_air', input: { mode: 'inspect', locate: true, target: 'supply-route' } }
+    if (/最终场景|交接总览|整体场景/.test(text)) return { name: 'review_blast_air', input: { mode: 'inspect', locate: true, target: 'overview' } }
+    if (/^回看排烟(?:与监测)?[。！]?$/.test(text)) return { name: 'review_blast_air', input: { mode: 'return-air', pollutant: 'co' } }
+    if ((locate || /^回看爆后断面[。！]?$/.test(text)) && /爆后断面|爆后点云|射流风机/.test(text)) return { name: 'review_blast_air', input: {
+      mode: 'inspect', locate: true, target: /射流/.test(text) ? 'jet-fan' : 'blast-cloud',
+    } }
+    if (locate && !/\d+\s*(?:秒|分钟)|温度|制冷对照/.test(text) && /风筒出口|制冷站/.test(text)) return { name: 'review_blast_air', input: {
+      mode: 'inspect', locate: !orbit, orbit, target: /制冷站/.test(text) ? 'device' : 'duct',
+    } }
+  }
+  if (stage === 'ventilation' || stage === 'handoff') {
+    if (site === undefined && !readOnly && /温度场|热场/.test(text) && /播放|暂停/.test(text)) {
+      return { name: 'review_blast_air', input: {
+        mode: 'temperature', target: 'thermal-field',
+        thermalMotion: /暂停/.test(text) ? 'pause' : /继续播放/.test(text) ? 'resume' : 'play',
+        seconds: /暂停/.test(text) ? undefined : airSeconds(text), locate: !/暂停/.test(text),
+      } }
+    }
+    if (site === undefined && /风场|流场|风向矢量|流线|粒子|CFD\s*(?:风速|采样点|样点|点云)/i.test(text)) {
+      if (!readOnly && !/粒子/.test(text) && /风场|流场|流线/.test(text) && /播放|暂停/.test(text)) return { name: 'review_blast_air', input: {
+        mode: 'wind-field', target: 'wind-field', windFocus: 'overview',
+        windMotion: /暂停/.test(text) ? 'pause' : 'play', locate: !/暂停/.test(text),
+      } }
+      const motion = !readOnly && /粒子/.test(text) ? (/暂停/.test(text) ? 'pause' : /播放/.test(text) ? 'play' : undefined) : undefined
+      const combined = [/流线/, /矢量/, /CFD\s*(?:采样点|样点|点云)/i].filter(pattern => pattern.test(text)).length > 1
+      const focus = readOnly || motion || orbit === 'restore' || orbit === 'stop' ? undefined
+        : combined ? 'overview' : /粒子/.test(text) ? 'particles' : /流线/.test(text) ? 'streamlines' : /矢量/.test(text) ? 'vectors'
+          : /采样点|样点|点云/.test(text) ? 'samples' : 'overview'
+      return { name: 'review_blast_air', input: {
+        mode: readOnly || orbit === 'restore' || orbit === 'stop' ? 'inspect' : 'wind-field',
+        target: 'wind-field', locate: !readOnly && !orbit && !motion, orbit: readOnly ? undefined : orbit,
+        windFocus: focus, windMotion: motion,
+      } }
+    }
+    if (!readOnly && /轴流风机|近机风筒|送风机入口/.test(text)) return { name: 'review_blast_air', input: {
+      mode: 'inspect', locate: !orbit, orbit, target: 'supply-fan',
+    } }
+    const seconds = airSeconds(text)
+    if (site === undefined && /温度场|热场(?:切片|剖面)/.test(text)) return { name: 'review_blast_air', input: {
+      mode: readOnly || orbit === 'restore' || orbit === 'stop' ? 'inspect' : 'temperature',
+      target: 'thermal-field', seconds: readOnly ? undefined : seconds, locate: !readOnly && !orbit,
+      orbit: readOnly ? undefined : orbit,
+    } }
+    const flow = text.match(airFlow)
+    const caseId = flow ? (flow[1] === '70' ? 'increased' : 'baseline') : undefined
     const pollutant = /NO2|二氧化氮/i.test(text) ? 'no2' : /呼尘|粉尘/.test(text) ? 'dust' : /\bCO\b|一氧化碳/i.test(text) ? 'co' : undefined
-    const mode = /制冷对照|通风与制冷|风筒出口/.test(text) ? 'cooling' : /热场|温度与制冷站/.test(text) ? 'temperature'
-      : /回风|风量对照|NO2|二氧化氮|粉尘/i.test(text) ? 'return-air' : pollutant === 'co' ? 'co' : undefined
+    const highZone = /超参考线|超线|高浓度区/.test(text)
+    const chartView = /沿程分布|回风.{0,8}沿程|沿程浓度/.test(text) ? 'profile' : /测点时程|回风.{0,8}时程/.test(text) ? 'time' : undefined
+    const mode = /制冷对照|通风与制冷|风筒出口/.test(text) ? 'cooling' : /热场|制冷站|出口温度/.test(text) ? 'temperature'
+      : caseId || highZone || chartView || /回风|风量对照|NO2|二氧化氮|粉尘/i.test(text) ? 'return-air' : pollutant === 'co' ? 'co' : undefined
     if (readOnly) return mode || /排烟|通风|CO|温度|制冷|浓度/i.test(text)
       ? { name: 'review_blast_air', input: { mode: 'inspect' } } : undefined
-    if (mode && (site === undefined || mode === 'cooling' || mode === 'return-air')) {
-      return { name: 'review_blast_air', input: { mode, seconds, chainage: site,
-        pollutant: mode === 'return-air' ? pollutant : undefined, locate,
-        target: /风筒出口/.test(text) ? 'duct' : /峰值/.test(text) ? 'peak' : /制冷站/.test(text) ? 'device' : 'reading' } }
+    if ((mode || orbit) && (site === undefined || mode === 'cooling' || mode === 'return-air')) {
+      return { name: 'review_blast_air', input: { mode: orbit === 'restore' || orbit === 'stop' ? 'inspect' : mode ?? 'inspect', seconds, chainage: site,
+        pollutant: mode === 'return-air' ? pollutant ?? (highZone ? 'co' : undefined) : undefined,
+        chartView: mode === 'return-air' && orbit !== 'restore' && orbit !== 'stop' ? chartView : undefined,
+        caseId: mode === 'return-air' ? caseId : undefined, locate: locate || (mode === 'temperature' && /制冷站/.test(text)), orbit,
+        target: /风筒出口/.test(text) ? 'duct' : /制冷站/.test(text) ? 'device'
+          : highZone && (!pollutant || pollutant === 'co') ? 'high-zone' : /峰值/.test(text) || highZone ? 'peak' : 'reading' } }
     }
   }
   if (stage === 'handoff' && /车辆|装载机|自卸车|两车|出渣/.test(text)) {
-    const event = /采样/.test(text) ? 'sampling' : /启风/.test(text) ? 'fan-start' : /起爆/.test(text) ? 'blast'
-      : /交接/.test(text) ? 'handoff' : undefined
-    if (site === undefined) return { name: 'review_mucking_dispatch', input: readOnly ? {} : { event, locate } }
+    const event = /采样|待命/.test(text) ? 'sampling' : /启风/.test(text) ? 'fan-start' : /起爆/.test(text) ? 'blast'
+      : /交接|装运/.test(text) ? 'handoff' : undefined
+    if (site === undefined) return { name: 'review_mucking_dispatch', input: readOnly ? {} : { event, locate, target: /路线/.test(text) ? 'route' : undefined } }
   }
 }

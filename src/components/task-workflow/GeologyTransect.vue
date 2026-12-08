@@ -37,6 +37,7 @@
     </div>
     <p data-testid="geology-transect-reading">设计 {{ reading.designGrade ?? '缺资料' }} · 融合 {{ reading.fusedGrade ?? '无有效分级' }} · TEM {{ reading.temCovered ? '有覆盖' : '范围外' }}</p>
     <p v-if="reading.anomalies.length">{{ reading.anomalies.map(span => span.label).join('、') }}</p>
+    <p v-else-if="reading.nextAnomaly" class="source">前方 {{ +(reading.nextAnomaly.start - reading.station).toFixed(2) }} m 到 {{ reading.nextAnomaly.label }}</p>
     <p v-if="reading.layer?.covered === false">当前断面在 {{ reading.layer.label }} 的展示范围外。</p>
     <p v-else-if="reading.layer && !reading.layer.range">异常体网格为示意布置，断面覆盖尚待配准。</p>
     <p v-if="reading.slice.renderedLengthM">三维窗口 {{ reading.slice.renderedLengthM.toFixed(1) }} m</p>
@@ -92,15 +93,24 @@ watch(() => props.selection.taskId, async (taskId, _, onCleanup) => {
     load.abort()
     current?.dispose()
     transect.value = undefined
+    pending.value = false
   })
   try {
     const sources = await loadGeologyTransectInputs(load.signal)
     if (load.signal.aborted) return
-    current = installGeologyTransect(viewerService.require(), taskId, anchor, { start: support.start, end: support.end }, sources, props.selection.geologyStation)
+    const prior = props.selection.geologyView
+    current = installGeologyTransect(viewerService.require(), taskId, anchor, { start: support.start, end: support.end }, sources, prior?.station)
     current.setLinks(props.selection.referenceLinks !== false)
+    if (prior?.windowM !== undefined) current.setWindow(prior.windowM)
     transect.value = current
+    if (prior?.layerId && current.inspect().layer?.id !== prior.layerId) {
+      pending.value = true
+      await current.showLayer(prior.layerId)
+    }
   } catch (issue) {
     if (!load.signal.aborted) error.value = issue instanceof Error ? issue.message : String(issue)
+  } finally {
+    if (!load.signal.aborted) pending.value = false
   }
 }, { immediate: true })
 watch(() => props.selection.referenceLinks, enabled => transect.value?.setLinks(enabled !== false))

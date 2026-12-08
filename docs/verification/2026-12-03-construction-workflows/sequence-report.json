@@ -1,0 +1,1559 @@
+{
+  "viewport": {
+    "width": 1440,
+    "height": 960
+  },
+  "stages": [
+    {
+      "key": "workface",
+      "taskId": "scene-1796266823101-4k5kq",
+      "roots": [
+        "rock.workface-surface"
+      ],
+      "view": "face",
+      "supportDetailView": false,
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 529.9999999925857,
+          "y": 509.9999999457735,
+          "visible": true
+        }
+      ],
+      "projectedSpan": null,
+      "workfaceReady": true,
+      "workfaceTextureDisplay": true,
+      "shellAlpha": 0.025,
+      "workfaceMatrix": [
+        0.0259063318902152,
+        0.08972304014064278,
+        -0.15387864710841012,
+        0,
+        -0.013393346768155028,
+        0.15603856203348512,
+        0.08872759109132945,
+        0,
+        0.17762173355291286,
+        -0.0013203130094099416,
+        0.029133769807822892,
+        0,
+        -475180.0195431422,
+        5536147.703044718,
+        3126926.1197220813,
+        1
+      ],
+      "camera": [
+        [
+          -475165.0698421215,
+          5536149.872185277,
+          3126939.230995751
+        ],
+        [
+          -0.7350767900159485,
+          0.05802492953044367,
+          -0.67549627706808
+        ],
+        [
+          -0.24853283049568373,
+          0.9039125517397012,
+          0.3480998864883841
+        ]
+      ],
+      "references": [
+        "掌子面岩面 · YK2+244"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": null,
+      "supports": [],
+      "supportLayers": [],
+      "supportMatrices": [],
+      "charts": [],
+      "reply": "观察掌子面岩面｜先看挖到头的岩面和两侧岩壁。当前岩面是历史模型，实际露出了什么要对照这轮的现场照片和地质记录。"
+    },
+    {
+      "key": "reveal",
+      "taskId": "scene-1796266830280-zwbbj",
+      "roots": [
+        "blast.design-data",
+        "rock.reveal-interpretation",
+        "rock.three-bench",
+        "support.test-section-zz-ivb"
+      ],
+      "view": "overview",
+      "supportDetailView": false,
+      "supportReference": {
+        "role": "support-span",
+        "label": "ZZ-IVb 初支",
+        "start": 2238,
+        "end": 2243
+      },
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 469.3461597382575,
+          "y": 410.84229088735765,
+          "visible": true
+        },
+        {
+          "x": 551.6258690089727,
+          "y": 415.68084157923306,
+          "visible": true
+        }
+      ],
+      "projectedSpan": {
+        "width": 13.841061694089603,
+        "endpointsInView": true,
+        "datumInView": true
+      },
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.035,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -475027.0842669622,
+          5536084.9316395875,
+          3127243.426956754
+        ],
+        [
+          -0.3454635532968165,
+          0.15566876283212902,
+          -0.9254308021790998
+        ],
+        [
+          -0.1847546527339435,
+          0.9555630379526744,
+          0.22970633163196838
+        ]
+      ],
+      "references": [
+        "开挖基准 · YK2+244",
+        "ZZ-IVb 初支 · YK2+238–YK2+243"
+      ],
+      "volumeFrames": 12,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": null,
+      "supports": [
+        {
+          "supportType": "ZZ-IVb",
+          "lengthM": 5
+        }
+      ],
+      "supportLayers": [
+        {
+          "component": "primary_concrete",
+          "visible": true
+        },
+        {
+          "component": "primary_mesh",
+          "visible": true
+        },
+        {
+          "component": "steel_arch",
+          "visible": true
+        },
+        {
+          "component": "system_anchor",
+          "visible": true
+        },
+        {
+          "component": "secondary_lining",
+          "visible": false
+        }
+      ],
+      "supportMatrices": [
+        [
+          -0.14409683040392884,
+          -0.49845961221254925,
+          0.8548532730594511,
+          0,
+          -0.06944177527284173,
+          0.8668328315440487,
+          0.49373948799370243,
+          0,
+          -0.9871240769601852,
+          0.01178376638610358,
+          -0.15952178388941188,
+          0,
+          -475187.63627055916,
+          5536147.021069524,
+          3126923.340197923,
+          1
+        ],
+        [
+          -0.14450388291029134,
+          -0.49845650097221117,
+          0.8547863735825395,
+          0,
+          -0.06944207630625927,
+          0.8668318009949006,
+          0.49374125493239146,
+          0,
+          -0.987064549997681,
+          0.011989387910861266,
+          -0.1598744154497474,
+          0,
+          -475188.6233642796,
+          5536147.032948524,
+          3126923.1804955006,
+          1
+        ],
+        [
+          -0.14491081517877022,
+          -0.4984533056670839,
+          0.8547193444129956,
+          0,
+          -0.06944237895140626,
+          0.866830770705961,
+          0.4937430211789114,
+          0,
+          -0.9870048691114921,
+          0.012194959076040096,
+          -0.16022693694675727,
+          0,
+          -475189.61039839505,
+          5536147.045033124,
+          3126923.0204405035,
+          1
+        ],
+        [
+          -0.1453176269881124,
+          -0.49845002635888075,
+          0.8546521856927384,
+          0,
+          -0.06944268320676358,
+          0.8668297406783467,
+          0.4937447867315211,
+          0,
+          -0.9869450344551052,
+          0.012400479762547365,
+          -0.16057934819294087,
+          0,
+          -475190.5973727737,
+          5536147.0573235275,
+          3126922.860033187,
+          1
+        ],
+        [
+          -0.14572431811681175,
+          -0.498446663109459,
+          0.8545848975639786,
+          0,
+          -0.06944298907080844,
+          0.8668287109131746,
+          0.4937465515884802,
+          0,
+          -0.9868850461823312,
+          0.012605949851145173,
+          -0.16093164900058843,
+          0,
+          -475191.58428727475,
+          5536147.069819845,
+          3126922.6992737525,
+          1
+        ]
+      ],
+      "charts": [],
+      "reply": "揭示与影响范围｜把前方岩体的预报范围和三台阶放在一起，看看变化线索离作业面有多远。实际影响到哪一段，要由现场记录确认。"
+    },
+    {
+      "key": "baseline",
+      "taskId": "scene-1796266830280-zwbbj",
+      "roots": [
+        "blast.design-data",
+        "rock.reveal-interpretation",
+        "rock.three-bench",
+        "support.test-section-zz-ivb"
+      ],
+      "view": "support",
+      "supportDetailView": false,
+      "supportReference": {
+        "role": "support-span",
+        "label": "ZZ-IVb 初支",
+        "start": 2238,
+        "end": 2243
+      },
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 444.2054491588288,
+          "y": 497.41099624421383,
+          "visible": true
+        },
+        {
+          "x": 644.8667624655968,
+          "y": 493.5580628691936,
+          "visible": true
+        }
+      ],
+      "projectedSpan": {
+        "width": 75.77746493388781,
+        "endpointsInView": true,
+        "datumInView": true
+      },
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.035,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -475171.89759472746,
+          5536137.23697535,
+          3126994.6714169565
+        ],
+        [
+          -0.19337805977501474,
+          0.18984904740053876,
+          -0.9625810434445294
+        ],
+        [
+          -0.13770672418493893,
+          0.9661361861659572,
+          0.21821486634725867
+        ]
+      ],
+      "references": [
+        "开挖基准 · YK2+244",
+        "ZZ-IVb 初支 · YK2+238–YK2+243"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": null,
+      "supports": [
+        {
+          "supportType": "ZZ-IVb",
+          "lengthM": 5
+        }
+      ],
+      "supportLayers": [
+        {
+          "component": "primary_concrete",
+          "visible": true
+        },
+        {
+          "component": "primary_mesh",
+          "visible": true
+        },
+        {
+          "component": "steel_arch",
+          "visible": true
+        },
+        {
+          "component": "system_anchor",
+          "visible": false
+        },
+        {
+          "component": "secondary_lining",
+          "visible": false
+        }
+      ],
+      "supportMatrices": [
+        [
+          -0.14409683040392884,
+          -0.49845961221254925,
+          0.8548532730594511,
+          0,
+          -0.06944177527284173,
+          0.8668328315440487,
+          0.49373948799370243,
+          0,
+          -0.9871240769601852,
+          0.01178376638610358,
+          -0.15952178388941188,
+          0,
+          -475187.63627055916,
+          5536147.021069524,
+          3126923.340197923,
+          1
+        ],
+        [
+          -0.14450388291029134,
+          -0.49845650097221117,
+          0.8547863735825395,
+          0,
+          -0.06944207630625927,
+          0.8668318009949006,
+          0.49374125493239146,
+          0,
+          -0.987064549997681,
+          0.011989387910861266,
+          -0.1598744154497474,
+          0,
+          -475188.6233642796,
+          5536147.032948524,
+          3126923.1804955006,
+          1
+        ],
+        [
+          -0.14491081517877022,
+          -0.4984533056670839,
+          0.8547193444129956,
+          0,
+          -0.06944237895140626,
+          0.866830770705961,
+          0.4937430211789114,
+          0,
+          -0.9870048691114921,
+          0.012194959076040096,
+          -0.16022693694675727,
+          0,
+          -475189.61039839505,
+          5536147.045033124,
+          3126923.0204405035,
+          1
+        ],
+        [
+          -0.1453176269881124,
+          -0.49845002635888075,
+          0.8546521856927384,
+          0,
+          -0.06944268320676358,
+          0.8668297406783467,
+          0.4937447867315211,
+          0,
+          -0.9869450344551052,
+          0.012400479762547365,
+          -0.16057934819294087,
+          0,
+          -475190.5973727737,
+          5536147.0573235275,
+          3126922.860033187,
+          1
+        ],
+        [
+          -0.14572431811681175,
+          -0.498446663109459,
+          0.8545848975639786,
+          0,
+          -0.06944298907080844,
+          0.8668287109131746,
+          0.4937465515884802,
+          0,
+          -0.9868850461823312,
+          0.012605949851145173,
+          -0.16093164900058843,
+          0,
+          -475191.58428727475,
+          5536147.069819845,
+          3126922.6992737525,
+          1
+        ]
+      ],
+      "charts": [],
+      "reply": "复核原支护版本｜先看原来准备采用的 ZZ-IVb。保留三台阶作为位置参照，记下钢架和锚杆在模型里的布置。轮廓对照暂收起已有锚杆组。"
+    },
+    {
+      "key": "candidate",
+      "taskId": "scene-1796266838993-2tt9a",
+      "roots": [
+        "blast.design-data",
+        "rock.reveal-interpretation",
+        "rock.three-bench",
+        "support.test-section"
+      ],
+      "view": "support",
+      "supportDetailView": false,
+      "supportReference": {
+        "role": "support-span",
+        "label": "ZZ-Va 初支",
+        "start": 2238,
+        "end": 2243
+      },
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 444.2054491615834,
+          "y": 497.4109962295228,
+          "visible": true
+        },
+        {
+          "x": 644.9692965770453,
+          "y": 500.9358043629196,
+          "visible": true
+        }
+      ],
+      "projectedSpan": {
+        "width": 75.77746493343909,
+        "endpointsInView": true,
+        "datumInView": true
+      },
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.035,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -475171.89759472746,
+          5536137.23697535,
+          3126994.6714169565
+        ],
+        [
+          -0.19337805977501446,
+          0.18984904740054004,
+          -0.9625810434445292
+        ],
+        [
+          -0.1377067241849394,
+          0.9661361861659572,
+          0.21821486634725873
+        ]
+      ],
+      "references": [
+        "开挖基准 · YK2+244",
+        "ZZ-Va 初支 · YK2+238–YK2+243"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": null,
+      "supports": [
+        {
+          "supportType": "ZZ-Va",
+          "lengthM": 5
+        }
+      ],
+      "supportLayers": [
+        {
+          "component": "primary_concrete",
+          "visible": true
+        },
+        {
+          "component": "primary_mesh",
+          "visible": true
+        },
+        {
+          "component": "steel_arch",
+          "visible": true
+        },
+        {
+          "component": "system_anchor",
+          "visible": false
+        },
+        {
+          "component": "lock_foot_anchor",
+          "visible": false
+        },
+        {
+          "component": "secondary_lining",
+          "visible": false
+        },
+        {
+          "component": "secondary_rebar_N1",
+          "visible": false
+        },
+        {
+          "component": "secondary_rebar_N2",
+          "visible": false
+        },
+        {
+          "component": "secondary_rebar_N3",
+          "visible": false
+        },
+        {
+          "component": "secondary_rebar_N4",
+          "visible": false
+        }
+      ],
+      "supportMatrices": [
+        [
+          -0.14409683040392884,
+          -0.49845961221254925,
+          0.8548532730594511,
+          0,
+          -0.06944177527284173,
+          0.8668328315440487,
+          0.49373948799370243,
+          0,
+          -0.9871240769601852,
+          0.01178376638610358,
+          -0.15952178388941188,
+          0,
+          -475187.63627055916,
+          5536147.021069524,
+          3126923.340197923,
+          1
+        ],
+        [
+          -0.14450388291029134,
+          -0.49845650097221117,
+          0.8547863735825395,
+          0,
+          -0.06944207630625927,
+          0.8668318009949006,
+          0.49374125493239146,
+          0,
+          -0.987064549997681,
+          0.011989387910861266,
+          -0.1598744154497474,
+          0,
+          -475188.6233642796,
+          5536147.032948524,
+          3126923.1804955006,
+          1
+        ],
+        [
+          -0.14491081517877022,
+          -0.4984533056670839,
+          0.8547193444129956,
+          0,
+          -0.06944237895140626,
+          0.866830770705961,
+          0.4937430211789114,
+          0,
+          -0.9870048691114921,
+          0.012194959076040096,
+          -0.16022693694675727,
+          0,
+          -475189.61039839505,
+          5536147.045033124,
+          3126923.0204405035,
+          1
+        ],
+        [
+          -0.1453176269881124,
+          -0.49845002635888075,
+          0.8546521856927384,
+          0,
+          -0.06944268320676358,
+          0.8668297406783467,
+          0.4937447867315211,
+          0,
+          -0.9869450344551052,
+          0.012400479762547365,
+          -0.16057934819294087,
+          0,
+          -475190.5973727737,
+          5536147.0573235275,
+          3126922.860033187,
+          1
+        ],
+        [
+          -0.14572431811681175,
+          -0.498446663109459,
+          0.8545848975639786,
+          0,
+          -0.06944298907080844,
+          0.8668287109131746,
+          0.4937465515884802,
+          0,
+          -0.9868850461823312,
+          0.012605949851145173,
+          -0.16093164900058843,
+          0,
+          -475191.58428727475,
+          5536147.069819845,
+          3126922.6992737525,
+          1
+        ]
+      ],
+      "charts": [],
+      "reply": "复核拟变更版本｜在同一段换成拟采用的 ZZ-Va，对照钢架和锚杆。交接时补查本轮开挖记录、掌子面照片和编录、两版支护图，以及变更单和审批状态。轮廓对照暂收起已有锚杆组。"
+    },
+    {
+      "key": "reveal",
+      "taskId": "scene-1796266854504-hsvyf",
+      "roots": [
+        "blast.design-data",
+        "rock.reveal-interpretation",
+        "rock.three-bench",
+        "support.test-section-zz-ivb"
+      ],
+      "view": "overview",
+      "supportDetailView": false,
+      "supportReference": {
+        "role": "support-span",
+        "label": "ZZ-IVb 初支",
+        "start": 2238,
+        "end": 2243
+      },
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 469.346159739383,
+          "y": 410.84229088735765,
+          "visible": true
+        },
+        {
+          "x": 551.6258690089727,
+          "y": 415.68084157923306,
+          "visible": true
+        }
+      ],
+      "projectedSpan": {
+        "width": 13.841061694097789,
+        "endpointsInView": true,
+        "datumInView": true
+      },
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.035,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -475027.0842669622,
+          5536084.9316395875,
+          3127243.426956754
+        ],
+        [
+          -0.3454635532968165,
+          0.15566876283212902,
+          -0.9254308021790998
+        ],
+        [
+          -0.18475465273394354,
+          0.9555630379526745,
+          0.22970633163196807
+        ]
+      ],
+      "references": [
+        "开挖基准 · YK2+244",
+        "ZZ-IVb 初支 · YK2+238–YK2+243"
+      ],
+      "volumeFrames": 12,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": null,
+      "supports": [
+        {
+          "supportType": "ZZ-IVb",
+          "lengthM": 5
+        }
+      ],
+      "supportLayers": [
+        {
+          "component": "primary_concrete",
+          "visible": true
+        },
+        {
+          "component": "primary_mesh",
+          "visible": true
+        },
+        {
+          "component": "steel_arch",
+          "visible": true
+        },
+        {
+          "component": "system_anchor",
+          "visible": true
+        },
+        {
+          "component": "secondary_lining",
+          "visible": false
+        }
+      ],
+      "supportMatrices": [
+        [
+          -0.14409683040392884,
+          -0.49845961221254925,
+          0.8548532730594511,
+          0,
+          -0.06944177527284173,
+          0.8668328315440487,
+          0.49373948799370243,
+          0,
+          -0.9871240769601852,
+          0.01178376638610358,
+          -0.15952178388941188,
+          0,
+          -475187.63627055916,
+          5536147.021069524,
+          3126923.340197923,
+          1
+        ],
+        [
+          -0.14450388291029134,
+          -0.49845650097221117,
+          0.8547863735825395,
+          0,
+          -0.06944207630625927,
+          0.8668318009949006,
+          0.49374125493239146,
+          0,
+          -0.987064549997681,
+          0.011989387910861266,
+          -0.1598744154497474,
+          0,
+          -475188.6233642796,
+          5536147.032948524,
+          3126923.1804955006,
+          1
+        ],
+        [
+          -0.14491081517877022,
+          -0.4984533056670839,
+          0.8547193444129956,
+          0,
+          -0.06944237895140626,
+          0.866830770705961,
+          0.4937430211789114,
+          0,
+          -0.9870048691114921,
+          0.012194959076040096,
+          -0.16022693694675727,
+          0,
+          -475189.61039839505,
+          5536147.045033124,
+          3126923.0204405035,
+          1
+        ],
+        [
+          -0.1453176269881124,
+          -0.49845002635888075,
+          0.8546521856927384,
+          0,
+          -0.06944268320676358,
+          0.8668297406783467,
+          0.4937447867315211,
+          0,
+          -0.9869450344551052,
+          0.012400479762547365,
+          -0.16057934819294087,
+          0,
+          -475190.5973727737,
+          5536147.0573235275,
+          3126922.860033187,
+          1
+        ],
+        [
+          -0.14572431811681175,
+          -0.498446663109459,
+          0.8545848975639786,
+          0,
+          -0.06944298907080844,
+          0.8668287109131746,
+          0.4937465515884802,
+          0,
+          -0.9868850461823312,
+          0.012605949851145173,
+          -0.16093164900058843,
+          0,
+          -475191.58428727475,
+          5536147.069819845,
+          3126922.6992737525,
+          1
+        ]
+      ],
+      "charts": [],
+      "reply": "揭示与影响范围｜把前方岩体的预报范围和三台阶放在一起，看看变化线索离作业面有多远。实际影响到哪一段，要由现场记录确认。"
+    },
+    {
+      "key": "workface",
+      "taskId": "scene-1796266858222-461jg",
+      "roots": [
+        "rock.workface-surface"
+      ],
+      "view": "face",
+      "supportDetailView": false,
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 529.9999999925857,
+          "y": 509.9999999457735,
+          "visible": true
+        }
+      ],
+      "projectedSpan": null,
+      "workfaceReady": true,
+      "workfaceTextureDisplay": true,
+      "shellAlpha": 0.025,
+      "workfaceMatrix": [
+        0.0259063318902152,
+        0.08972304014064278,
+        -0.15387864710841012,
+        0,
+        -0.013393346768155028,
+        0.15603856203348512,
+        0.08872759109132945,
+        0,
+        0.17762173355291286,
+        -0.0013203130094099416,
+        0.029133769807822892,
+        0,
+        -475180.0195431422,
+        5536147.703044718,
+        3126926.1197220813,
+        1
+      ],
+      "camera": [
+        [
+          -475165.0698421215,
+          5536149.872185277,
+          3126939.230995751
+        ],
+        [
+          -0.7350767900159485,
+          0.05802492953044367,
+          -0.67549627706808
+        ],
+        [
+          -0.24853283049568373,
+          0.9039125517397012,
+          0.3480998864883841
+        ]
+      ],
+      "references": [
+        "掌子面岩面 · YK2+244"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": null,
+      "supports": [],
+      "supportLayers": [],
+      "supportMatrices": [],
+      "charts": [],
+      "reply": "观察掌子面岩面｜先看挖到头的岩面和两侧岩壁。当前岩面是历史模型，实际露出了什么要对照这轮的现场照片和地质记录。"
+    },
+    {
+      "key": "blast",
+      "taskId": "scene-1796266859882-d1384",
+      "roots": [
+        "blast.effect",
+        "rock.design-grade",
+        "ventilation.ceiling-jet-fan",
+        "ventilation.co-analysis"
+      ],
+      "view": "blast",
+      "supportDetailView": false,
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 530.0007828585434,
+          "y": 509.9998468524168,
+          "visible": true
+        }
+      ],
+      "projectedSpan": null,
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.12,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -476703.00337200466,
+          5536454.141776342,
+          3126191.8079190003
+        ],
+        [
+          -0.9271336921635573,
+          -0.37196962720120147,
+          -0.04540609314805003
+        ],
+        [
+          -0.3435085633423686,
+          0.795201885589974,
+          0.4996557095286835
+        ]
+      ],
+      "references": [
+        "爆后点云 · YK4+000"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 1,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": true,
+      "supports": [],
+      "supportLayers": [],
+      "supportMatrices": [],
+      "charts": [
+        {
+          "owner": "ventilation.co-analysis",
+          "timeRange": [
+            0,
+            60
+          ],
+          "sourceNote": "已有爆后扩散模拟工况，非本工点实时监测；曲线不能单独证明通风达标。"
+        }
+      ],
+      "reply": "爆后断面｜定位爆后点云，以工段设计围岩分级作空间参照。起爆时刻及本循环断面编号待施工记录确认。"
+    },
+    {
+      "key": "ventilation",
+      "taskId": "scene-1796266859882-d1384",
+      "roots": [
+        "blast.effect",
+        "rock.design-grade",
+        "ventilation.ceiling-jet-fan",
+        "ventilation.co-analysis"
+      ],
+      "view": "fan",
+      "supportDetailView": false,
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 529.9999999895888,
+          "y": 324.40625004942433,
+          "visible": true
+        }
+      ],
+      "projectedSpan": null,
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.065,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -476715.8615951193,
+          5536432.39237987,
+          3126206.3035894935
+        ],
+        [
+          -0.3281341639699517,
+          0.7836698560083937,
+          -0.5274367518665384
+        ],
+        [
+          0.07926668081321094,
+          0.5792256975109786,
+          0.8113041258712894
+        ]
+      ],
+      "references": [
+        "洞顶射流风机 · YK3+988"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": null,
+      "cloudVisible": false,
+      "supports": [],
+      "supportLayers": [],
+      "supportMatrices": [],
+      "charts": [
+        {
+          "owner": "ventilation.co-analysis",
+          "timeRange": [
+            0,
+            60
+          ],
+          "sourceNote": "已有爆后扩散模拟工况，非本工点实时监测；曲线不能单独证明通风达标。"
+        }
+      ],
+      "reply": "排烟与监测｜定位风机，按模拟时刻观察 CO 沿程浓度。可切换独立的近似热场和制冷站示意。现场启风时间、实测点位和时钟配准待补。"
+    },
+    {
+      "key": "handoff",
+      "taskId": "scene-1796266859882-d1384",
+      "roots": [
+        "blast.effect",
+        "rock.design-grade",
+        "ventilation.ceiling-jet-fan",
+        "ventilation.co-analysis"
+      ],
+      "view": "overview",
+      "supportDetailView": false,
+      "sameCanvas": true,
+      "targetCenters": [
+        {
+          "x": 460.6959138266828,
+          "y": 519.3569997960071,
+          "visible": true
+        },
+        {
+          "x": 609.2152687121617,
+          "y": 499.3046301292119,
+          "visible": true
+        }
+      ],
+      "projectedSpan": null,
+      "workfaceReady": false,
+      "workfaceTextureDisplay": false,
+      "shellAlpha": 0.065,
+      "workfaceMatrix": null,
+      "camera": [
+        [
+          -476711.5815235732,
+          5536429.431623061,
+          3126261.6356965243
+        ],
+        [
+          -0.05989847545440807,
+          0.2088443485500983,
+          -0.9761128063481816
+        ],
+        [
+          -0.09666688134229152,
+          0.972058897999281,
+          0.21390888918410778
+        ]
+      ],
+      "references": [
+        "爆后点云 · YK4+000",
+        "洞顶射流风机 · YK3+988"
+      ],
+      "volumeFrames": 0,
+      "gradeLabels": 0,
+      "overviewGradeLabels": 0,
+      "stationGap": "展示里程相差 12 m",
+      "cloudVisible": true,
+      "supports": [],
+      "supportLayers": [],
+      "supportMatrices": [],
+      "charts": [
+        {
+          "owner": "ventilation.co-analysis",
+          "timeRange": [
+            0,
+            60
+          ],
+          "sourceNote": "已有爆后扩散模拟工况，非本工点实时监测；曲线不能单独证明通风达标。"
+        }
+      ],
+      "reply": "出渣交接｜CO 模拟第 30 分钟，全程峰值 36.01 ppm，距掌子面 1520 m。同期洞口为 1.19 ppm，单看洞口会低估沿程峰值。 演练在起爆后 25 分钟记录交接，演练持续通风，装运位置预演。现场出渣待确认。还需同循环的气体、粉尘和温度实测、爆后检查及班组签认。"
+    }
+  ],
+  "referenceLinks": [
+    {
+      "key": "baseline",
+      "station": 2238,
+      "role": "support-span",
+      "canvasClick": {
+        "x": 654,
+        "y": 620
+      },
+      "modelClick": {
+        "x": 645,
+        "y": 490,
+        "depthIndex": 0
+      },
+      "idle": {
+        "background": "#142734f0",
+        "spanWidth": 3,
+        "markers": [],
+        "endpointLabels": [],
+        "source": [
+          [
+            -475186.9482715499,
+            5536144.588045713,
+            3126922.0374882487
+          ],
+          [
+            -475191.8832894284,
+            5536144.64900243,
+            3126921.2363175834
+          ]
+        ]
+      },
+      "selected": {
+        "background": "#105574",
+        "spanWidth": 6,
+        "markers": [
+          [
+            -475186.9482715499,
+            5536144.588045713,
+            3126922.0374882487
+          ],
+          [
+            -475191.8832894284,
+            5536144.64900243,
+            3126921.2363175834
+          ]
+        ],
+        "endpointLabels": [
+          "+238",
+          "+243"
+        ],
+        "source": [
+          [
+            -475186.9482715499,
+            5536144.588045713,
+            3126922.0374882487
+          ],
+          [
+            -475191.8832894284,
+            5536144.64900243,
+            3126921.2363175834
+          ]
+        ]
+      },
+      "unitEdges": [
+        [
+          0,
+          -2.7999999998137355,
+          -0.5
+        ],
+        [
+          0,
+          -2.799999998882413,
+          0.5000000001164153
+        ]
+      ],
+      "cameraUnchanged": true
+    },
+    {
+      "key": "candidate",
+      "station": 2238,
+      "role": "support-span",
+      "canvasClick": {
+        "x": 654,
+        "y": 620
+      },
+      "modelClick": {
+        "x": 645,
+        "y": 491,
+        "depthIndex": 0
+      },
+      "idle": {
+        "background": "#142734f0",
+        "spanWidth": 3,
+        "markers": [],
+        "endpointLabels": [],
+        "source": [
+          [
+            -475186.9482715499,
+            5536144.588045713,
+            3126922.0374882487
+          ],
+          [
+            -475191.8832894284,
+            5536144.64900243,
+            3126921.2363175834
+          ]
+        ]
+      },
+      "selected": {
+        "background": "#105574",
+        "spanWidth": 6,
+        "markers": [
+          [
+            -475186.9482715499,
+            5536144.588045713,
+            3126922.0374882487
+          ],
+          [
+            -475191.8832894284,
+            5536144.64900243,
+            3126921.2363175834
+          ]
+        ],
+        "endpointLabels": [
+          "+238",
+          "+243"
+        ],
+        "source": [
+          [
+            -475186.9482715499,
+            5536144.588045713,
+            3126922.0374882487
+          ],
+          [
+            -475191.8832894284,
+            5536144.64900243,
+            3126921.2363175834
+          ]
+        ]
+      },
+      "unitEdges": [
+        [
+          0,
+          -2.7999999998137355,
+          -0.5
+        ],
+        [
+          0,
+          -2.799999998882413,
+          0.5000000001164153
+        ]
+      ],
+      "cameraUnchanged": true
+    },
+    {
+      "key": "handoff",
+      "station": 3988,
+      "role": "jet-fan",
+      "event": "启风",
+      "canvasClick": {
+        "x": 609,
+        "y": 471
+      },
+      "modelClick": {
+        "x": 609,
+        "y": 499,
+        "depthIndex": 1
+      },
+      "idle": {
+        "background": "#142734f0",
+        "spanWidth": null,
+        "markers": [],
+        "endpointLabels": [],
+        "source": [
+          [
+            -476720.4785132526,
+            5536440.610474662,
+            3126202.425385967
+          ]
+        ]
+      },
+      "selected": {
+        "background": "#105574",
+        "spanWidth": null,
+        "markers": [
+          [
+            -476720.4785132526,
+            5536440.610474662,
+            3126202.425385967
+          ]
+        ],
+        "endpointLabels": [],
+        "source": [
+          [
+            -476720.4785132526,
+            5536440.610474662,
+            3126202.425385967
+          ]
+        ]
+      },
+      "unitEdges": null,
+      "cameraUnchanged": true
+    },
+    {
+      "key": "handoff",
+      "station": 4000,
+      "role": "blast-cloud",
+      "event": "起爆",
+      "canvasClick": {
+        "x": 456,
+        "y": 413
+      },
+      "modelClick": {
+        "x": 461,
+        "y": 519,
+        "depthIndex": 1
+      },
+      "idle": {
+        "background": "#142734f0",
+        "spanWidth": null,
+        "markers": [],
+        "endpointLabels": [],
+        "source": [
+          [
+            -476729.84672767686,
+            5536440.239991685,
+            3126194.0357465125
+          ]
+        ]
+      },
+      "selected": {
+        "background": "#105574",
+        "spanWidth": null,
+        "markers": [
+          [
+            -476729.84672767686,
+            5536440.239991685,
+            3126194.0357465125
+          ]
+        ],
+        "endpointLabels": [],
+        "source": [
+          [
+            -476729.84672767686,
+            5536440.239991685,
+            3126194.0357465125
+          ]
+        ]
+      },
+      "unitEdges": null,
+      "cameraUnchanged": true
+    }
+  ],
+  "pageErrors": [],
+  "passed": true,
+  "lastReply": "出渣交接｜CO 模拟第 30 分钟，全程峰值 36.01 ppm，距掌子面 1520 m。同期洞口为 1.19 ppm，单看洞口会低估沿程峰值。 演练在起爆后 25 分钟记录交接，演练持续通风，装运位置预演。现场出渣待确认。还需同循环的气体、粉尘和温度实测、爆后检查及班组签认。",
+  "baselineOutline": {
+    "cameraUnchanged": true,
+    "matricesUnchanged": true,
+    "anchors": [
+      {
+        "component": "system_anchor",
+        "visible": false
+      }
+    ],
+    "assembled": [
+      {
+        "component": "primary_concrete",
+        "visible": true
+      },
+      {
+        "component": "primary_mesh",
+        "visible": true
+      },
+      {
+        "component": "steel_arch",
+        "visible": true
+      },
+      {
+        "component": "system_anchor",
+        "visible": true
+      },
+      {
+        "component": "secondary_lining",
+        "visible": false
+      }
+    ]
+  },
+  "baselineComponent": {
+    "component": "system_anchor",
+    "visibleLayers": [
+      "system_anchor"
+    ],
+    "exactNodeRestore": true,
+    "sameCamera": true
+  },
+  "candidateOutline": {
+    "cameraUnchanged": true,
+    "matricesUnchanged": true,
+    "anchors": [
+      {
+        "component": "system_anchor",
+        "visible": false
+      },
+      {
+        "component": "lock_foot_anchor",
+        "visible": false
+      }
+    ],
+    "assembled": [
+      {
+        "component": "primary_concrete",
+        "visible": true
+      },
+      {
+        "component": "primary_mesh",
+        "visible": true
+      },
+      {
+        "component": "steel_arch",
+        "visible": true
+      },
+      {
+        "component": "system_anchor",
+        "visible": true
+      },
+      {
+        "component": "lock_foot_anchor",
+        "visible": true
+      },
+      {
+        "component": "secondary_lining",
+        "visible": false
+      },
+      {
+        "component": "secondary_rebar_N1",
+        "visible": false
+      },
+      {
+        "component": "secondary_rebar_N2",
+        "visible": false
+      },
+      {
+        "component": "secondary_rebar_N3",
+        "visible": false
+      },
+      {
+        "component": "secondary_rebar_N4",
+        "visible": false
+      }
+    ]
+  },
+  "candidateComponent": {
+    "component": "lock_foot_anchor",
+    "visibleLayers": [
+      "lock_foot_anchor"
+    ],
+    "exactNodeRestore": true,
+    "sameCamera": true
+  },
+  "supportSectionFocus": {
+    "addedPlanes": 3,
+    "outlinedUnits": 5,
+    "sameCamera": true,
+    "sameModelMatrices": true,
+    "sameReferences": true,
+    "restoresDisplay": true,
+    "defaultSizes": [
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "distantSizes": [
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "nearSizes": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "supportSideView": {
+    "overviewSpanPx": 75.77746493343909,
+    "sideSpanPx": 190.20398672817123,
+    "sameSideCameraAcrossVersions": true,
+    "restoresOverview": true,
+    "motionDuringSwap": {
+      "frames": 23,
+      "maxPositionM": 0,
+      "maxDirectionDelta": 1.1102230246251565e-16
+    }
+  },
+  "componentVersionComparison": {
+    "shared": "system_anchor",
+    "unavailable": "lock_foot_anchor",
+    "resumed": true,
+    "cleared": true
+  },
+  "opaqueShellBlocksPicking": true,
+  "offscreenReference": {
+    "target": "jet-fan",
+    "taskUnchanged": true,
+    "handoffCameraRestored": true
+  },
+  "demoCycle": {
+    "cycleCode": "DEMO-YK4000-01",
+    "items": 4,
+    "linkedRoles": [
+      "jet-fan",
+      "blast-cloud"
+    ],
+    "recordToScene": true,
+    "repeatKeepsSelection": true,
+    "fieldItemsStillPending": 4,
+    "otherStationEmpty": true
+  },
+  "stationValidation": {
+    "accepted": "ＹＫ４＋０００（旧标 DK280+984）",
+    "conflicts": [
+      {
+        "station": "YK2+244",
+        "reply": "复核未完成：当前示例资料固定在 YK4+000，请指定该展示位置或补充目标工段资料。"
+      },
+      {
+        "station": "ＹＫ２＋２４４",
+        "reply": "复核未完成：当前示例资料固定在 YK4+000，请指定该展示位置或补充目标工段资料。"
+      }
+    ],
+    "preservedTask": true
+  },
+  "automatic": {
+    "geology": "观察掌子面岩面 · 先看挖到头的岩面和两侧岩壁。当前岩面是历史模型，实际露出了什么要对照这轮的现场照片和地质记录。 揭示与影响范围 · 把前方岩体的预报范围和三台阶放在一起，看看变化线索离作业面有多远。实际影响到哪一段，要由现场记录确认。 YK2+250 对应中台阶。设计围岩 IV，物探融合示例 IV。三维正显示TSP 完整度。TEM 展示范围覆盖此站。TSP 示例的 TSP-A01 波速突变区 位于 YK2+269.25–YK2+276.25。距所选断面前方 19.25 m。 看爆后断面和开挖图 · 用 YK1+346 的三维点云示例看挖完后的轮廓，用二维图找本轮要核对的进尺和断面字段。YK2+244 的断面与开挖记录待补。 复核原支护版本 · 先看原来准备采用的 ZZ-IVb。保留三台阶作为位置参照，记下钢架和锚杆在模型里的布置。轮廓对照暂收起已有锚杆组。 复核拟变更版本 · 在同一段换成拟采用的 ZZ-Va，对照钢架和锚杆。交接时补查本轮开挖记录、掌子面照片和编录、两版支护图，以及变更单和审批状态。轮廓对照暂收起已有锚杆组。",
+    "blast": "爆后断面 · 定位爆后点云，以工段设计围岩分级作空间参照。起爆时刻及本循环断面编号待施工记录确认。 排烟与监测 · 定位风机，按模拟时刻观察 CO 沿程浓度。可切换独立的近似热场和制冷站示意。现场启风时间、实测点位和时钟配准待补。 出渣交接 · CO 模拟第 30 分钟，全程峰值 36.01 ppm，距掌子面 1520 m。同期洞口为 1.19 ppm，单看洞口会低估沿程峰值。 演练在起爆后 25 分钟记录交接，演练持续通风，装运位置预演。现场出渣待确认。还需同循环的气体、粉尘和温度实测、爆后检查及班组签认。"
+  }
+}

@@ -1,5 +1,7 @@
 import * as Cesium from 'cesium'
 
+export const modelControlPivotPickId = Symbol('model-control-pivot')
+
 export interface ScreenSpaceEventRecord {
   owner: string
   createdAt: number

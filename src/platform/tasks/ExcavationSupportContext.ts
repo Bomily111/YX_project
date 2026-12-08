@@ -30,7 +30,7 @@ export function installExcavationSupportContext(viewer: C.Viewer, ids: readonly 
     } }))
   }
   const label = (point: C.Cartesian3, text: string, color: C.Color) => {
-    annotations.push(entities.add({ position: point, label: {
+    annotations.push(entities.add({ position: point, properties: { excavationSupportContext: true }, label: {
       text, font: '600 14px "Microsoft YaHei", sans-serif', fillColor: color,
       horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM,
       showBackground: true, backgroundColor: C.Color.fromCssColorString('#142734').withAlpha(.94),

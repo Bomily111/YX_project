@@ -1,7 +1,7 @@
 <template>
   <section class="review" :data-stage="step.key" data-testid="construction-review">
     <h3>{{ review.title }}</h3>
-    <dl class="references" aria-label="展示里程">
+    <dl v-if="!compactBlast" class="references" aria-label="展示里程">
       <div v-for="reference in selection.references" :key="reference.role" data-testid="construction-reference">
         <dt>{{ reference.label }}</dt>
         <dd>
@@ -15,7 +15,7 @@
       </div>
     </dl>
     <p v-if="locateIssue" class="locate-issue" role="status">{{ locateIssue }}</p>
-    <p v-if="step.key === 'handoff' && stationGap !== undefined" class="station-gap" data-testid="review-station-gap">
+    <p v-if="!compactBlast && step.key === 'handoff' && stationGap !== undefined" class="station-gap" data-testid="review-station-gap">
       展示里程相差 {{ stationGap }} m
     </p>
     <div v-if="selection.kind === 'geology-change'" class="evidence">
@@ -32,16 +32,16 @@
         <p data-testid="review-support-display" :data-display="selection.supportDisplay">
           {{ selection.supportDisplay === 'outline' ? '轮廓对照 · 锚杆暂收起。输入“查看初支锚杆”复原。' : '锚杆沿用原显示。输入“突出初支轮廓”切回。' }}
         </p>
+        <p v-if="supportGeology" data-testid="review-geology-support-link">{{ supportGeology }}</p>
       </template>
       <p>现场循环、影响区间及两版方案编号待登记。</p>
       <GeologyTransect v-if="step.key === 'reveal'" :selection="selection" />
       <BenchResponse v-if="step.key === 'response' && selection.references[0]" :task-id="selection.taskId"
-        :chainage="selection.references[0].start" :previous-station="selection.geologyStation" />
+        :chainage="selection.references[0].start" :previous-geology="selection.geologyView" :label-layout="labelLayout" />
     </div>
-    <div v-else class="evidence">
+    <div v-else-if="!compactBlast" class="evidence">
       <section v-if="step.key === 'handoff' && dispatch" class="mucking" data-testid="mucking-review">
         <h4>出渣调度演练</h4>
-        <p v-if="airText">{{ airText }}</p>
         <template v-if="dispatch.state.value && demoCycle">
           <label>循环事件
             <select aria-label="出渣演练事件" :value="dispatch.state.value.kind"
@@ -52,9 +52,18 @@
           <p data-testid="mucking-phase">{{ dispatch.state.value.fan }} · {{ dispatch.state.value.vehicles }}</p>
           <p>装载机 {{ chainageService.format(dispatch.state.value.stations.loader) }} · 自卸车 {{ chainageService.format(dispatch.state.value.stations.truck) }}</p>
           <button type="button" @click="dispatch.locate()">定位两车</button>
+          <button v-if="dispatch.routeAir.value" type="button" @click="dispatch.locate('route')">查看整段路线</button>
         </template>
         <p v-else>{{ demoMessage }}</p>
+        <p v-if="dispatch.routeAir.value" :class="{ 'route-overlap': dispatch.routeAir.value.overlap.length }" data-testid="mucking-route-air">
+          {{ dispatch.routeAir.value.summary }}
+        </p>
         <p>现场出渣待确认 · 待补气体、粉尘、温度实测及爆后检查和签认</p>
+        <details v-if="airText" class="handoff-demo" data-testid="mucking-air-history">
+          <summary>回看通风数值</summary>
+          <p>按各算例自身的时间和站位列出。</p>
+          <p class="air-history-text">{{ airText }}</p>
+        </details>
       </section>
       <p>现场循环编号待登记</p>
       <dl v-if="step.key === 'handoff'" class="events" aria-label="同循环现场事件">
@@ -82,10 +91,20 @@
         <p v-else>{{ demoMessage }}</p>
       </details>
       <p v-if="selection.simulation && step.key !== 'blast'" data-testid="construction-simulation">CO 模拟相对时间 · {{ selection.simulation.range.join('–') }} {{ selection.simulation.unit.replace(/^时间\s*\/\s*/, '') }}</p>
-      <BlastAirReview v-if="step.key === 'ventilation' && selection.references[0]" :key="selection.taskId"
-        :task-id="selection.taskId" :chainage="selection.references[0].start" :links-enabled="selection.referenceLinks !== false" />
     </div>
-    <ol aria-label="复核流程">
+    <div v-else class="blast-brief" data-testid="blast-review-brief">
+      <p>{{ step.label }}</p>
+      <template v-if="step.key === 'handoff' && dispatch">
+        <p v-if="dispatch.state.value" data-testid="mucking-phase">{{ dispatch.state.value.vehicles }} · {{ dispatch.state.value.fan }}</p>
+        <p v-else>{{ demoMessage }}</p>
+        <p class="pending">现场出渣待确认</p>
+      </template>
+    </div>
+    <BlastAirReview v-if="airTaskId === selection.taskId && selection.references[0]" :key="selection.taskId"
+      :task-id="selection.taskId" :chainage="selection.references[0].start" :label-layout="labelLayout"
+      :links-enabled="selection.referenceLinks !== false" :stage="airStage" :manual="manualControls && step.key === 'ventilation'"
+      @observed="dispatch?.updateAir($event)" />
+    <ol v-if="!compactBlast" aria-label="复核流程">
       <li v-for="(item, index) in review.steps" :key="item.key" :aria-current="index === selection.stepIndex ? 'step' : undefined">
         <span>{{ item.label }}</span>
         <p v-if="index === selection.stepIndex" data-testid="construction-review-finding">{{ item.detail }}</p>
@@ -108,7 +127,7 @@
     </table>
     <p v-if="componentStatus" class="component-status" role="status" data-testid="review-component-status">
       {{ componentStatus }}
-      <button type="button" :aria-pressed="!!selection.supportDetailView" @click="toggleReviewSupportDetailView(selection)">
+      <button type="button" :aria-pressed="!!selection.supportDetailView" @click="toggleSupportDetail">
         {{ selection.supportDetailView ? '返回整体' : '布置侧视' }}
       </button>
       <button v-if="selection.supportDetailView" type="button" :aria-pressed="componentFocus" @click="toggleComponentFocus">
@@ -116,7 +135,7 @@
       </button>
       <button v-if="componentUnavailable" type="button" @click="selectReviewSupportComponent(selection)">清除对照</button>
     </p>
-    <p class="boundary"><a :href="review.sourceUrl" target="_blank" rel="noopener noreferrer">工序参考 · {{ review.source }}</a><br>{{ review.limit }}</p>
+    <p v-if="!compactBlast" class="boundary"><a :href="review.sourceUrl" target="_blank" rel="noopener noreferrer">工序参考 · {{ review.source }}</a><br>{{ review.limit }}</p>
   </section>
 </template>
 
@@ -125,31 +144,43 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import BlastAirReview from './BlastAirReview.vue'
 import BenchResponse from './BenchResponse.vue'
 import GeologyTransect from './GeologyTransect.vue'
-import { blastHandoffEvents, constructionReviews, reviewStationGap, reviewSupportComponents, selectReviewSupportComponent, toggleReviewSupportDetailView, type ConstructionReviewSelection, type ReviewReferenceRole, type ReviewSupportComponent, type ReviewSupportVersion } from '@/platform/tasks/ConstructionReview'
-import { formatReviewReference, installConstructionReviewPresentation } from '@/platform/tasks/ConstructionReviewScene'
+import { blastHandoffEvents, constructionReviews, geologySupportRelation, reviewStationGap, reviewSupportComponents, selectReviewSupportComponent, toggleReviewSupportDetailView, type ConstructionReviewSelection, type ReviewReferenceRole, type ReviewSupportComponent, type ReviewSupportVersion } from '@/platform/tasks/ConstructionReview'
+import { captureReviewCamera, formatReviewReference, installConstructionReviewPresentation } from '@/platform/tasks/ConstructionReviewScene'
 import { viewerService } from '@/platform/viewer/ViewerService'
 import { chainageService } from '@/platform/coordinates/ChainageService'
+import { taskManualControlsEnabled } from '@/platform/tasks/taskManualControls'
 import type { HandoffEventKind } from '@/services/api/client'
 import { airObservationText, installMuckingReview } from '@/platform/tasks/MuckingReview'
 import { useTunnelStore } from '@/stores/tunnelStore'
 
 const props = defineProps<{ selection: ConstructionReviewSelection }>()
 const review = computed(() => constructionReviews[props.selection.kind])
+const manualControls = taskManualControlsEnabled()
+const compactBlast = computed(() => props.selection.kind === 'blast-handoff' && !manualControls)
 const step = computed(() => review.value.steps[props.selection.stepIndex]!)
+const airTaskId = shallowRef<string>()
+const airStage = computed(() => step.value.key === 'handoff' ? 'handoff' : step.value.key === 'blast' ? 'blast' : 'monitoring')
+watch([() => props.selection.taskId, step], ([taskId, current]) => {
+  if (props.selection.kind !== 'blast-handoff') airTaskId.value = undefined
+  else if (current.key !== 'blast') airTaskId.value = taskId
+  else if (airTaskId.value !== taskId) airTaskId.value = undefined
+}, { immediate: true })
 const versions = ['baseline', 'candidate'] as const
 const stationGap = computed(() => reviewStationGap(props.selection.references))
+const supportGeology = computed(() => geologySupportRelation(props.selection))
 function componentEvidence(version: ReviewSupportVersion, component: string) {
   const components = props.selection.supportEvidence?.[version]
   return !components ? '待复核' : components.includes(component) ? '有分组' : '未见分组'
 }
 let presentation: ReturnType<typeof installConstructionReviewPresentation> | undefined
+const labelLayout = shallowRef<NonNullable<typeof presentation>['labelLayout']>()
 const selectableRoles = shallowRef<ReadonlySet<ReviewReferenceRole>>(new Set())
 const selectedRole = ref<ReviewReferenceRole | null>(null)
 const tunnelStore = useTunnelStore()
 const dispatch = shallowRef<ReturnType<typeof installMuckingReview>>()
 const demoCycle = computed(() => dispatch.value?.cycle.value)
 const demoMessage = computed(() => dispatch.value?.message.value)
-const airText = computed(() => airObservationText(props.selection.airObservations))
+const airText = computed(() => airObservationText(dispatch.value?.air.value ?? props.selection.airObservations))
 const demoStation = computed(() => step.value.key === 'handoff'
   ? props.selection.references.find(reference => reference.role === 'blast-cloud')?.start : undefined)
 const demoEvents = computed(() => demoCycle.value?.events.flatMap(event => {
@@ -162,7 +193,8 @@ const demoEvents = computed(() => demoCycle.value?.events.flatMap(event => {
 watch([() => props.selection.taskId, () => tunnelStore.currentTunnelId, demoStation], ([task, tunnel, station], _, onCleanup) => {
   const viewer = viewerService.current
   if (!viewer || station === undefined) return
-  const installed = installMuckingReview(viewer, task, tunnel, station)
+  const installed = installMuckingReview(viewer, task, tunnel, station, props.selection.airObservations,
+    manualControls ? undefined : labelLayout.value)
   dispatch.value = installed
   onCleanup(() => { installed.dispose(); dispatch.value = undefined })
 }, { immediate: true, flush: 'post' })
@@ -182,6 +214,9 @@ const componentStatus = computed(() => componentIssue.value || (componentLabel.v
   : `正在查看${componentLabel.value}。再次点击该分组可恢复。`)))
 function toggleSupportComponent(key: ReviewSupportComponent) {
   if (presentation) selectReviewSupportComponent(props.selection, props.selection.supportComponent === key ? undefined : key)
+}
+function toggleSupportDetail() {
+  toggleReviewSupportDetailView(props.selection, () => captureReviewCamera(viewerService.require()))
 }
 function applySupportComponent() {
   componentIssue.value = ''
@@ -236,11 +271,13 @@ watch([() => props.selection.taskId, () => props.selection.stepIndex, () => prop
   if (!viewer || viewer.isDestroyed()) return
   const installed = installConstructionReviewPresentation(viewer, props.selection, toggleReference)
   presentation = installed
+  labelLayout.value = installed.labelLayout
   selectableRoles.value = installed.selectableRoles
   installed.setReferenceFocus(selectedRole.value)
   applySupportComponent()
   onCleanup(() => {
     presentation = undefined
+    labelLayout.value = undefined
     selectableRoles.value = new Set()
     installed.dispose()
   })
@@ -260,6 +297,8 @@ watch(referenceLinksActive, active => {
 <style scoped>
 .review { color: #e1edf4; }
 .review p { font-size: 12px; line-height: 1.5; }
+.blast-brief p { margin: 5px 0 0; }
+.blast-brief .pending { color: #ffcf91; }
 h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.45; }
 .references, .events { margin: 8px 0; font-size: 12px; line-height: 1.5; }
 .references div, .events div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
@@ -273,8 +312,11 @@ h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.45; }
 .events .related-event { background: #105574; color: #f2fcff; }
 .handoff-demo { margin: 8px 0; padding: 6px 8px; border: 1px solid #36536a; border-radius: 4px; font-size: 12px; }
 .handoff-demo summary { cursor: pointer; color: #b6e4f5; }
+.air-history-text { white-space: pre-line; }
 .mucking { border-block: 1px solid #36536a; padding: 6px 0; margin: 6px 0; }
 .mucking h4 { margin: 0 0 5px; color: #d9f4ff; }
+.mucking .route-overlap { color: #ffcd8c; }
+.mucking button + button { margin-left: 5px; }
 .mucking label { display: flex; justify-content: space-between; align-items: center; }
 .mucking select, .mucking button { font: inherit; color: #d2f0fc; background: #143147; border: 1px solid #426579; border-radius: 4px; padding: 3px 6px; }
 .handoff-demo dl { margin: 6px 0 0; }

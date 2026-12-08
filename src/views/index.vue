@@ -159,7 +159,7 @@
 
     <!-- 左侧掌子面信息面板（总览模式下显示，场景/模型视图模式下隐藏） -->
     <WorkfaceInfoPanel v-show="!activeScene && !isModelViewMode && !agentAssembly && !assemblingTaskScene" />
-    <aside v-if="agentAssembly && !activeScene" v-show="!assemblingTaskScene" class="agent-assembly-info"
+    <aside v-if="agentAssembly && !activeScene" v-show="!assemblingTaskScene" ref="taskSceneInfo" class="agent-assembly-info"
       :class="{
         'agent-assembly-info--geology': showTaskDesignReference && agentAssembly.resources.length > 1,
         'agent-assembly-info--blast-review': constructionReviewStage === 'ventilation',
@@ -367,7 +367,7 @@ import { getActiveGprSection } from '@/modules/rock/gpr-resources';
 import Design2DPanel from '@/views/tunnel-module/Design2DPanel.vue';
 import { setBlastLayerVisible, blastLayerVisibility } from '@/views/tunnel-module/blast';
 import { ref, reactive, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue';
-import {refitTaskViewport} from '@/platform/tasks/TaskViewport';
+import {isTaskCameraHeld,refitTaskViewport} from '@/platform/tasks/TaskViewport';
 import TEMColorBar from '@/components/SceneManagement/Colorbars/TEMColorBar.vue';
 import {activeReviewRockLayer,getActiveTemLegend,getActiveTspLegend} from '@/modules/rock/resources';
 import { useRoute, useRouter } from 'vue-router';
@@ -440,6 +440,7 @@ const isModelViewMode = ref(false);
 const showGeophysicalVoxelWorkbench = ref(false);
 const showTaskWorkflow = ref(false);
 const assemblingTaskScene = ref(false);
+const taskSceneInfo = ref<HTMLElement>();
 const agentAssembly = ref<{ targetMileage: string; taskId: string; taskDescription?:string; resources: Array<{ id: string; label: string }>;
   supportRange?: { start: string; end: string; sections: number; zzVa: number; zPm: number } } | null>(null);
 const activeConstructionReview = computed(() => {
@@ -451,6 +452,9 @@ const constructionReviewStage = computed(() => {
   const review = activeConstructionReview.value
   return review && constructionReviews[review.kind].steps[review.stepIndex]?.key
 });
+watch([() => activeConstructionReview.value?.taskId, () => activeConstructionReview.value?.stepIndex], ([taskId, stepIndex]) => {
+  if (taskId && stepIndex !== undefined && taskSceneInfo.value) taskSceneInfo.value.scrollTop = 0;
+}, { flush: 'post' });
 const supportComparisonVisible = computed(() => constructionReviewStage.value === 'baseline' || constructionReviewStage.value === 'candidate');
 const showTaskDesignReference = computed(() => !activeScene.value && !supportComparisonVisible.value &&
   !!agentAssembly.value?.resources.some(resource => resource.id === 'blast.design-data'));
@@ -471,8 +475,13 @@ watch([agentAssembly, activeConstructionReview],async ([scene, review], [previou
   await nextTick()
   if(agentAssembly.value?.taskId!==scene.taskId || activeConstructionReview.value!==review)return
   const viewer=viewerService.current
-  if(viewer&&!viewer.isDestroyed())try{
-    if (review && !activeScene.value) focusConstructionReview(viewer, review)
+  if(viewer&&!viewer.isDestroyed()&&!isTaskCameraHeld(viewer))try{
+    if (review && !activeScene.value) {
+      const restoreOverview = previousReview?.taskId === review.taskId && previousReview.supportDetailView && !review.supportDetailView
+        ? previousReview.restoreSupportOverview : undefined
+      if (restoreOverview) restoreOverview()
+      else focusConstructionReview(viewer, review)
+    }
     else refitTaskViewport(viewer)
   }catch(e){taskViewError.value=e instanceof Error?e.message:String(e)}
 })
@@ -1933,8 +1942,24 @@ onBeforeUnmount(() => {
 .agent-assembly-info--hybrid-co { max-height: calc(100% - 496px); }
 .dashboard-container[data-construction-review-stage='ventilation']
   :deep([data-ventilation-enhancement='chart']) { height: var(--review-chart-height) !important; }
-.dashboard-container:is([data-construction-review-stage='blast'], [data-construction-review-stage='handoff'])
+.dashboard-container[data-construction-review-stage='blast']
   :deep([data-ventilation-owner='ventilation.co-analysis']) { display: none !important; }
+.dashboard-container[data-construction-review-stage='handoff'] {
+  --handoff-chart-width: min(470px, calc((100% - var(--review-chat-width, 380px) - 56px) / 2));
+  --handoff-chart-height: clamp(196px, 29vh, 268px);
+}
+.dashboard-container[data-construction-review-stage='handoff'] :deep([data-air-review-slot]) {
+  width: var(--handoff-chart-width) !important;
+  height: var(--handoff-chart-height) !important;
+}
+.dashboard-container[data-construction-review-stage='handoff'] :deep([data-air-review-slot='temperature']) {
+  left: calc(32px + var(--handoff-chart-width)) !important;
+}
+.dashboard-container[data-construction-review-stage='handoff'] :deep([data-air-review-slot] [data-chart-evidence]) { display: none; }
+.agent-assembly-info:has([data-testid='blast-review-brief']) { width: 246px; padding: 12px 14px; }
+.dashboard-container[data-construction-review-stage='handoff'] .agent-assembly-info:has(.mucking) {
+  max-height: calc(100% - var(--handoff-chart-height) - 156px);
+}
 @media (min-width: 850px) and (max-width: 1250px) {
   .dashboard-container[data-construction-review-stage] {
     --review-panel-width: clamp(220px, 22vw, 266px);

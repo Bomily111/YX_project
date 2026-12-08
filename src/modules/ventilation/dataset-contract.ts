@@ -44,3 +44,13 @@ export function validateSteadyDataset(cells: CfdData, vectors: CfdData): SteadyD
     sourceChainage: { start: cell.start, end: cell.end },
     warnings: [...cell.warnings, ...vector.warnings] }
 }
+
+export async function loadSteadyDataset(signal?: AbortSignal) {
+  const sources = Object.values(STEADY_DATASET_FILES).map(file => `/data/ventilation/${file}`)
+  const [cells, arrows] = await Promise.all(sources.map(async path => {
+    const response = await fetch(path, { signal })
+    if (!response.ok) throw Error(`稳态 CFD 数据加载失败（HTTP ${response.status}）`)
+    return await response.json() as CfdData
+  }))
+  return { cells, arrows, summary: validateSteadyDataset(cells, arrows), sources }
+}

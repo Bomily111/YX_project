@@ -21,7 +21,7 @@
           <button class="ah-task" @click="taskFormOpen = !taskFormOpen" title="在对话中通过表单建任务">表单</button>
           <button class="ah-task" @click="openTaskWorkflow" title="查看任务运行记录">记录</button>
           <button class="ah-min" @click="isOpen = false" title="最小化">─</button>
-          <button class="ah-clear" :disabled="loading || streaming" @click="clearHistory" title="清空对话">✕</button>
+          <button class="ah-clear" :disabled="loading || streaming" @click="clearHistory" title="清空对话" aria-label="清空对话">✕</button>
         </div>
 
         <!-- 消息列表 -->
@@ -30,6 +30,13 @@
           <div v-if="messages.length === 0" class="welcome-msg">
             <div class="wm-icon">{{ welcomeIcon }}</div>
             <div class="wm-text">{{ welcomeText }}</div>
+            <section v-if="currentScene !== 'blast'" class="review-presets" aria-label="施工任务示例">
+              <button v-for="task in reviewPresets" :key="task.id" type="button" class="review-preset"
+                :data-testid="`review-preset-${task.id}`" :aria-label="`发送${task.title}示例`" @click="sendQuick(task.request)">
+                <span class="review-preset-heading"><strong>{{ task.title }}</strong><span>{{ task.station }}</span></span>
+                <span class="review-preset-description">{{ task.description }}</span>
+              </button>
+            </section>
             <div class="quick-cmds">
               <button v-for="cmd in quickCommands" :key="cmd" class="quick-btn" @click="sendQuick(cmd)">{{ cmd }}</button>
             </div>
@@ -73,7 +80,7 @@
             v-for="(msg, i) in messages"
             :key="i"
             class="msg-row"
-            :class="msg.role"
+            :class="[msg.role, { 'review-result': msg.role === 'assistant' && msg.content.startsWith('**复盘结论**') }]"
           >
             <div class="msg-avatar">{{ msg.role === 'user' ? '👷' : '🤖' }}</div>
             <div class="msg-block">
@@ -166,7 +173,7 @@
             @keydown.enter.exact.prevent="send"
             @input="autoResize"
           ></textarea>
-          <button class="send-btn" :disabled="!inputText.trim() || loading || streaming || chatTaskBusy" @click="send">
+          <button class="send-btn" aria-label="发送消息" :disabled="!inputText.trim() || loading || streaming || chatTaskBusy" @click="send">
             <span>{{ loading ? '◌' : '↑' }}</span>
           </button>
         </div>
@@ -402,9 +409,14 @@ const providerLabel = computed(() => {
 const currentScene = computed(() => props.context?.scene || '')
 const placement = computed(() => props.placement ?? 'floating')
 
+const reviewPresets = [
+  { id: 'blast-handoff', title: '爆后排烟与出渣交接', station: 'YK4+000', request: blastHandoffReviewRequest,
+    description: '联看爆后断面、风筒、制冷站与车辆。比较不同工况的浓度和温度，环绕重点位置，再列交接待查项。' },
+  { id: 'geology-change', title: '围岩揭示与初支调整', station: 'YK2+244', request: geologyReviewRequest,
+    description: '对照物探、三台阶和两版初支，保留异常段参照。联看应力变化图与三维断面，再说明调整依据和待查项。' },
+]
+
 const defaultQuickCmds = [
-  blastHandoffReviewRequest,
-  geologyReviewRequest,
   '班前要交底 YK2+244 三台阶开挖与后方初支。请以本次指定的 ZZ-Va 后方 5 米示意段为基础完成装配，先保留三台阶和后方支护的整体位置关系，再切到钢拱架细部，暂避遮住钢架的外壳。最后说明画面能核对哪些布置，哪些仍需对应设计或实测。请直接执行。',
   '准备 YK1+346 的初支交底。先用已有 TSP 坚硬度解释和 ZZ-Va 支护断面建立上下文。我的重点是支护及其邻近围岩，请保留邻近地质参照，让支护轮廓容易区分，并说明当前局部范围还有哪些信息看不到。请装配并完成视觉分析。',
 ]
@@ -424,7 +436,7 @@ const quickCommands = computed(() => {
 
 const welcomeIcon = computed(() => props.welcomeIcon || '🏔')
 const welcomeText = computed(() =>
-  props.welcomeText || '请描述施工任务、工段、要核对的问题和需保留的参照。<br>我会选择已有模型，并根据任务执行装配、取景和观察。'
+  props.welcomeText || (currentScene.value === 'blast' ? '描述要观察的问题或输入指令。' : '直接描述你的施工目标，也可以发送下方的任务示例。')
 )
 
 // ── 反馈机制 ──────────────────────────────────────────────
@@ -504,7 +516,6 @@ const send = async () => {
   let canonicalDispatchShown = false
   let assemblyReply = ''
   let assemblySucceeded = false
-  let constructionReviewRan = false
   const closeAssemblyProgress = () => {
     planningAssembly.value = false
     assemblyActivity.value = undefined
@@ -529,11 +540,12 @@ const send = async () => {
           streamBuffer.value += delta
           scrollToBottom()
         },
-        onToolUse: async (tool: ToolUseBlock) => {
+        onToolUse: async (tool: ToolUseBlock, signal?: AbortSignal) => {
           const routed = routeWorkflowToolCall(tool.name, tool.input, text)
           const tracksAssembly = ['assemble_scene_at_mileage', 'run_construction_review', 'update_test_support'].includes(routed.name)
           planningAssembly.value = false
-          toolStatus.value = tracksAssembly ? '' : `执行操作：${routed.name}...`
+          toolStatus.value = tracksAssembly ? '' : routed.input.orbit === 'start'
+            ? '正在慢速环绕观察 · Esc 停止' : `执行操作：${routed.name}...`
           let activity: AssemblyActivity | undefined
           const onAssemblyProgress = (progress: AssemblyProgress) => {
             if (!activity) {
@@ -562,7 +574,7 @@ const send = async () => {
           const startedAt = performance.now()
           const result = await executeTool(routed.name, routed.name === 'assemble_scene_at_mileage'
             ? { ...routed.input, userRequest: routed.input.userRequest ?? text } : routed.name === 'check_scene_assembly' ? { ...routed.input, userRequest: text } : routed.input,
-            tracksAssembly ? { onAssemblyProgress } : undefined)
+            { signal, onAssemblyProgress: tracksAssembly ? onAssemblyProgress : undefined })
           toolStatus.value = ''
           let parsed: Record<string, any> = {}
           try { parsed = JSON.parse(result) } catch { /* 文本型模块工具 */ }
@@ -575,7 +587,6 @@ const send = async () => {
             void scrollToBottom()
           }
           if (routed.name === 'run_construction_review') {
-            constructionReviewRan = true
             if (parsed.ok && parsed.sceneChanged) emit('assemblyChange', {
               targetMileage: parsed.targetMileage, taskId: parsed.taskId, taskDescription: parsed.taskDescription,
               resources: (parsed.assembledResourceIds as string[]).map(id => ({ id, label: sceneResourceLabels[id] ?? id })),
@@ -746,7 +757,7 @@ const send = async () => {
             const reply = combinedTask && assemblySucceeded && fullText.trim() ? fullText : assemblyReply
             messages.value.push({ role: 'assistant', content: reply.replace(/\s*\n\s*/g, ' ') })
           } else if (!canonicalDispatchShown || combinedTask) {
-            messages.value.push({ role: 'assistant', content: constructionReviewRan ? fullText.replace(/\s*\n\s*/g, ' ') : fullText })
+            messages.value.push({ role: 'assistant', content: fullText })
           } else if (chatTaskStatus.value?.prepared && chatTaskStatus.value.status !== 'completed' && chatTaskStatus.value.status !== 'failed') {
             messages.value.push({ role: 'assistant', content: `智能体本轮已停止。任务 ${chatTaskStatus.value.taskId} 目前完成 ${chatTaskStatus.value.completed}/${chatTaskStatus.value.total} 步，可继续要求它观察并推进。` })
           }
@@ -770,7 +781,10 @@ const send = async () => {
     closeAssemblyProgress()
     streaming.value = false
     toolStatus.value = ''
-    await scrollToBottom()
+    await nextTick()
+    const last = msgListEl.value?.querySelector('.msg-row:last-child')
+    if (last?.classList.contains('review-result')) last.scrollIntoView({ block: 'start' })
+    else await scrollToBottom()
   }
 }
 
@@ -1020,6 +1034,20 @@ const renderMarkdown = (text: string): string => {
 .wm-icon { font-size: 28px; }
 .wm-text { font-size: 12px; color: rgba(180, 220, 255, 0.65); line-height: 1.6; }
 
+.review-presets { display: grid; gap: 8px; width: 100%; }
+.review-preset {
+  display: grid; gap: 5px; padding: 10px 12px; text-align: left;
+  border: 1px solid rgba(113, 190, 235, .38); border-radius: 8px;
+  background: rgba(16, 60, 84, .70); color: #edf8ff; font: inherit; cursor: pointer;
+  &:hover, &:focus-visible { border-color: #8bdcf7; background: rgba(21, 80, 111, .80); }
+}
+.review-preset-heading {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px;
+  strong { font-size: 13px; }
+  span { color: #9de5f6; font-size: 11px; font-variant-numeric: tabular-nums; }
+}
+.review-preset-description { color: #c6e0ef; font-size: 11px; line-height: 1.6; }
+
 .quick-cmds { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .quick-btn {
   padding: 4px 10px; background: rgba(0, 40, 90, 0.6);
@@ -1034,6 +1062,8 @@ const renderMarkdown = (text: string): string => {
 .msg-avatar { font-size: 18px; flex-shrink: 0; padding-top: 2px; }
 
 .msg-block { max-width: 82%; display: flex; flex-direction: column; }
+.review-result .msg-block { max-width: calc(100% - 29px); }
+.review-result .msg-bubble { max-width: 100%; }
 
 .feedback-row {
   display: flex; gap: 4px; padding-top: 4px; padding-left: 2px;

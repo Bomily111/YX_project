@@ -1,0 +1,377 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "pageErrors": [],
+  "brief": "复盘结论\n回风算例第 420 秒，YK3+742.5 在 40／70 m³/s 下的 CO 为 37.98／1.44 mg/m³。40 m³/s 仍有超线样本，70 m³/s 沿程样本均在参考线内。\n演练路线距最近超参考线采样区 146 m。\n制冷对照第 240 秒，YK3+999 为 26.26 → 24.21 °C。\n当前装运位置预演。现场出渣待确认，需补同循环实测、爆后检查和签认。",
+  "finalScene": {
+    "taskId": "scene-1796378169260-1a6o7",
+    "sameTask": true,
+    "sameReview": true,
+    "sameCanvas": true,
+    "sameCharts": true,
+    "axialStation": 3894.92,
+    "connectionGapM": 0.000005466064158071534,
+    "models": [
+      {
+        "ready": true,
+        "shown": true
+      },
+      {
+        "ready": true,
+        "shown": true
+      },
+      {
+        "ready": true,
+        "shown": true
+      },
+      {
+        "ready": true,
+        "shown": true
+      }
+    ],
+    "points": [
+      {
+        "count": 1,
+        "visible": true,
+        "thermal": false
+      },
+      {
+        "count": 11,
+        "visible": false,
+        "thermal": false
+      },
+      {
+        "count": 1,
+        "visible": false,
+        "thermal": false
+      },
+      {
+        "count": 60,
+        "visible": true,
+        "thermal": false
+      },
+      {
+        "count": 3340,
+        "visible": false,
+        "thermal": true
+      },
+      {
+        "count": 100,
+        "visible": true,
+        "thermal": false
+      }
+    ],
+    "temperatureSlices": {
+      "installed": 3,
+      "visible": 1
+    },
+    "wind": {
+      "sourceKind": "independent-steady-cfd",
+      "sources": [
+        "/data/ventilation/cfd_cell_data_lite.json",
+        "/data/ventilation/cfd_arrows.json"
+      ],
+      "sourceRange": {
+        "start": 3805.15087890625,
+        "end": 4005.151123046875
+      },
+      "warnings": [
+        "CFD 点云 元数据 n=6785，实际数组 6786 项"
+      ],
+      "displayRange": {
+        "start": 3899.99987790625,
+        "end": 3999.945434546875
+      },
+      "cellCount": 1674,
+      "vectorCount": 40,
+      "speedMps": {
+        "min": 0.0337599478662014,
+        "max": 1.2503077983856201
+      },
+      "streamlineCount": 7,
+      "particleCount": 21,
+      "particlePlaybackRate": 3,
+      "trajectoryBasis": "midpoint-integration-of-local-cfd-samples",
+      "shown": true,
+      "sameLayer": true,
+      "pointsDrawn": 1674,
+      "vectorsDrawn": 40,
+      "sampleVectorAlongM": 3.25016144127585,
+      "rawPointsVisible": false,
+      "overviewArrows": 4,
+      "streamlinesDrawn": 7,
+      "particlesDrawn": 21,
+      "pathBounds": [
+        {
+          "start": 3903.783813452892,
+          "end": 3999.945434546642
+        },
+        {
+          "start": 3903.9554443125,
+          "end": 3999.945434546875
+        },
+        {
+          "start": 3903.539916968517,
+          "end": 3999.945434546875
+        },
+        {
+          "start": 3903.82165525,
+          "end": 3999.945434546875
+        },
+        {
+          "start": 3904.649047828125,
+          "end": 3999.945434546875
+        },
+        {
+          "start": 3904.81384275,
+          "end": 3999.945434546875
+        },
+        {
+          "start": 3903.7484130625,
+          "end": 3999.945434546642
+        }
+      ]
+    },
+    "entities": [
+      "施工轴流送风机",
+      "回风选中采样站",
+      "回风方向示意",
+      "冷水机组",
+      "空气冷却器",
+      "循环泵",
+      "循环泵",
+      "冷冻水供水管",
+      "冷冻水回水管",
+      "架空送风筒示意",
+      "风筒冷却段示意",
+      "送风方向示意",
+      "CO 超参考线采样区段",
+      "车辆装运预演",
+      "装载机示意",
+      "自卸车示意",
+      "出渣计划路线"
+    ],
+    "charts": [
+      {
+        "owner": "ventilation.co-analysis",
+        "width": 444,
+        "height": 173
+      },
+      {
+        "owner": "ventilation.return-air-comparison",
+        "width": 444,
+        "height": 173
+      },
+      {
+        "owner": "ventilation.blast-thermal-review",
+        "width": 444,
+        "height": 173
+      },
+      {
+        "owner": "ventilation.cooling-comparison",
+        "width": 444,
+        "height": 173
+      }
+    ]
+  },
+  "loadedAssets": [
+    "/data/ventilation/axial-fan-duct.glb",
+    "/data/ventilation/axial-fan.glb",
+    "/data/ventilation/ceiling-jet-fan.glb",
+    "/data/ventilation/cfd_arrows.json",
+    "/data/ventilation/cfd_cell_data_lite.json",
+    "/data/ventilation/cfd_transient_t600s.json",
+    "/data/ventilation/co_transport_results.json",
+    "/data/ventilation/transient_thermal_monitors.json",
+    "/data/ventilation/yk4000-cooling-comparison.json",
+    "/data/ventilation/yk4000-return-air-comparison.json"
+  ],
+  "section": {
+    "geometry": {
+      "start": 3870,
+      "end": 4023,
+      "grade": "IV"
+    },
+    "defaultSection": {
+      "sameShell": true,
+      "shellShown": true,
+      "basePlanesRetained": true,
+      "extraPlanes": 0,
+      "localWindows": 1,
+      "rockVisible": true,
+      "sameRock": true,
+      "halvesShown": 1
+    },
+    "closedSection": {
+      "sameShell": true,
+      "shellShown": true,
+      "basePlanesRetained": true,
+      "extraPlanes": 0,
+      "localWindows": 0,
+      "rockVisible": false,
+      "sameRock": true,
+      "halvesShown": 1
+    },
+    "reopenedSection": {
+      "sameShell": true,
+      "shellShown": true,
+      "basePlanesRetained": true,
+      "extraPlanes": 0,
+      "localWindows": 1,
+      "rockVisible": true,
+      "sameRock": true,
+      "halvesShown": 1
+    },
+    "sideChange": {
+      "rockSwitched": true,
+      "shellSwitched": true
+    },
+    "sharedViewRestored": {
+      "sameShell": true,
+      "shellShown": true,
+      "basePlanesRetained": true,
+      "extraPlanes": 0,
+      "localWindows": 0,
+      "rockVisible": false,
+      "sameRock": true,
+      "halvesShown": 1
+    },
+    "outerTunnelVisible": true
+  },
+  "motion": {
+    "paused": true,
+    "resumedAlongPath": true,
+    "view": {
+      "focus": "particles",
+      "animated": true
+    }
+  },
+  "focusedThermalSlices": 3,
+  "followUps": {
+    "baseline": {
+      "route": {
+        "start": 3956,
+        "end": 3994
+      },
+      "overlap": [
+        {
+          "start": 3956,
+          "end": 3985
+        }
+      ],
+      "nearestM": 0,
+      "seconds": 60,
+      "flow": 40,
+      "summary": "回风算例第 60 秒、40 m³/s，车辆演练路线 YK3+956–YK3+994，与 CO 超线采样区重叠于 YK3+956–YK3+985。"
+    },
+    "increased": {
+      "route": {
+        "start": 3956,
+        "end": 3994
+      },
+      "overlap": [
+        {
+          "start": 3956,
+          "end": 3960
+        }
+      ],
+      "nearestM": 0,
+      "seconds": 60,
+      "flow": 70,
+      "summary": "回风算例第 60 秒、70 m³/s，车辆演练路线 YK3+956–YK3+994，与 CO 超线采样区重叠于 YK3+956–YK3+960。"
+    },
+    "stage": "handoff"
+  },
+  "localRecovery": {
+    "wrongGridRejected": true,
+    "priorViewPreserved": true,
+    "sameTaskRetry": true
+  },
+  "localAir": {
+    "outlet": {
+      "center": 3984,
+      "start": 3981,
+      "end": 3987,
+      "seconds": 600,
+      "count": 90,
+      "speedMps": {
+        "min": 0.7696464657783508,
+        "max": 1.1653140783309937,
+        "mean": 0.9761379288302527
+      },
+      "temperatureC": {
+        "min": 22.774116588429365,
+        "max": 35.7911844332757,
+        "mean": 29.34413687330058
+      },
+      "visible": true,
+      "selected": {
+        "index": 4483,
+        "sourceX": 38.986412048339844,
+        "sourceY": -2.871238667982533e-16,
+        "sourceZ": 3889.25439453125,
+        "chainage": 3984.10339353125,
+        "speedMps": 1.1252838373184204,
+        "temperatureC": 25.046391969272975
+      }
+    },
+    "fromScene": {
+      "index": 3566,
+      "sourceX": 44.33064651489258,
+      "sourceY": 0.5,
+      "sourceZ": 3891.10107421875,
+      "chainage": 3985.95007321875,
+      "speedMps": 1.025976538658142,
+      "temperatureC": 27.555056092854386
+    },
+    "sameCellLater": {
+      "index": 3566,
+      "sourceX": 44.33064651489258,
+      "sourceY": 0.5,
+      "sourceZ": 3891.10107421875,
+      "chainage": 3985.95007321875,
+      "speedMps": 1.025976538658142,
+      "temperatureC": 26.771557014949735
+    },
+    "earlierWindow": {
+      "center": 3978,
+      "start": 3975,
+      "end": 3981,
+      "seconds": 200,
+      "count": 105,
+      "speedMps": {
+        "min": 0.7919922471046448,
+        "max": 1.1607264280319214,
+        "mean": 0.9763534687814258
+      },
+      "temperatureC": {
+        "min": 21.853922777647313,
+        "max": 30.060791501147037,
+        "mean": 25.91304422346253
+      },
+      "visible": true
+    },
+    "sharedPointSelected": true,
+    "retainedWindow": true,
+    "returnedToCooling": true
+  },
+  "released": {
+    "sameCanvas": true,
+    "airGone": true,
+    "windGone": true,
+    "rockGone": true,
+    "localAirGone": true,
+    "fanModelsGone": true,
+    "airPickHandlersGone": true,
+    "objectsGone": true
+  },
+  "partialRecovery": {
+    "fallbackCharts": 2,
+    "recoveredInHandoff": true,
+    "windRecoveredInHandoff": true,
+    "warning": "回风算例第 420 秒，YK3+742.5 在 40／70 m³/s 下的 CO 为 37.98／1.44 mg/m³。40 m³/s 仍有超线样本，70 m³/s 沿程样本均在参考线内。\n演练路线距最近超参考线采样区 146 m。\n当前装运位置预演。现场出渣待确认，需补同循环实测、爆后检查和签认。\n稳态 CFD 风场未就绪（风向矢量 缺少 CFD 采样点）、制冷对照未就绪（制冷对照工况尚未与当前展示区段配准）。"
+  }
+}

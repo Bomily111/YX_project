@@ -3,6 +3,7 @@ export const returnAirPollutants = ['co', 'no2', 'dust'] as const
 export const returnAirCases = ['baseline', 'increased'] as const
 export type ReturnAirPollutant = typeof returnAirPollutants[number]
 export type ReturnAirCase = typeof returnAirCases[number]
+export type ReturnAirChartView = 'time' | 'profile'
 export const returnAirNames = { co: 'CO', no2: 'NO₂', dust: '呼吸性粉尘' }
 type ReturnAirData = {
   schema: 1
@@ -22,7 +23,7 @@ export function parseReturnAirData(raw: unknown, face: number) {
   if (sample?.schema !== 1 || sample.kind !== 'return-air-dilution-demo' || sample.unit !== 'mg/m³' ||
       sample.direction !== 'decreasing-yk-return' || sample.face !== face || sample.range?.[1] !== face ||
       !Number.isFinite(sample.range[0]) || sample.range[0] >= face ||
-      !Array.isArray(sample.sites) || !sample.sites.length || !sample.sites.every((s, i, all) =>
+      !Array.isArray(sample.sites) || sample.sites.length < 2 || !sample.sites.every((s, i, all) =>
         Number.isFinite(s) && s > sample.range[0] && s < face && (i === 0 || s < all[i - 1])) ||
       !Array.isArray(sample.seconds) || sample.seconds.length < 2 || sample.seconds[0] !== 0 ||
       !sample.seconds.every((s, i, all) => Number.isFinite(s) && (i === 0 || s > all[i - 1])) ||
@@ -68,4 +69,21 @@ export function referenceComparison(source: ReturnAirData, pollutant: ReturnAirP
   })
   return { status: 'simulated-reference-comparison' as const, limit, cases: cases as Readonly<typeof cases>,
     altitudeM: [Math.min(...altitude), Math.max(...altitude)] as const }
+}
+
+/** Join adjacent above-reference sampling cells without interpolating concentration. */
+export function returnAirAboveReference(source: ReturnAirData, caseId: ReturnAirCase, frame: number, limit: number):
+  readonly { start: number; end: number }[] {
+  const sites = source.sites
+  const intervals: Array<{ start: number; end: number }> = []
+  let previous = -2
+  for (const [index, value] of source.samples.co[caseId][frame].entries()) {
+    if (value <= limit) continue
+    const start = index + 1 < sites.length ? (sites[index] + sites[index + 1]) / 2 : source.range[0]
+    const end = index > 0 ? (sites[index - 1] + sites[index]) / 2 : source.range[1]
+    if (index === previous + 1) intervals.at(-1)!.start = start
+    else intervals.push({ start, end })
+    previous = index
+  }
+  return intervals
 }

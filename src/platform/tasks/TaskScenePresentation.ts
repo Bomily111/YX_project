@@ -14,7 +14,7 @@ import { isThreeBenchResourceId, getActiveThreeBenchModel } from '@/modules/rock
 import { isTestSupportId, getTestSectionSupportModels, getTestSectionSupportSummaries } from '@/modules/support/test-section-resource'
 import {getFlowBoundingSphere} from '@/views/ventilation-module/cesiumVentilation'
 import {installTaskFlowReview,flowReviewInitialMode} from './TaskFlowReview'
-import {fitTaskCameraToViewport,clearTaskViewportTarget} from './TaskViewport'
+import {fitTaskCameraToViewport,clearTaskViewportTarget,isTaskCameraHeld} from './TaskViewport'
 import { installExcavationSupportContext } from './ExcavationSupportContext'
 import { installExcavationRockCutaway } from './ExcavationRockCutaway'
 import { clearTaskTunnelSection, showTaskTunnelSection } from './TaskTunnelSection'
@@ -36,19 +36,21 @@ export const taskPresentationProfile = (ids: readonly string[],goal='') => ({
     (ids.some(id => id === 'rock.tsp-hardness' || id === 'rock.tsp-integrity') && ids.some(id => id.startsWith('support.'))) ? 0.12 : ids.some(id=>/^rock\.(tsp-|tem-|geophysical-grade)/.test(id)) ? 0.08 : undefined,
 })
 export function presentTaskScene(viewer: C.Viewer, ids: readonly string[], chainage: number,goal=''): () => void {
+  const frameAssembly = !isTaskCameraHeld(viewer)
   clearTaskVisualReview()
-  clearTaskViewportTarget(viewer)
+  if (frameAssembly) clearTaskViewportTarget(viewer)
   const station = chainageService.positionWithHeadingAt(chainage)
   if (!station) throw new Error('最终场景目标不在YK中线内')
   const previous = { position: C.Cartesian3.clone(viewer.camera.positionWC), direction: C.Cartesian3.clone(viewer.camera.directionWC), up: C.Cartesian3.clone(viewer.camera.upWC) }
   const undo: Array<() => void> = []
   const restore = () => {
     clearTaskVisualReview()
-    clearTaskViewportTarget(viewer)
+    const restoreCamera = frameAssembly && !isTaskCameraHeld(viewer)
+    if (restoreCamera) clearTaskViewportTarget(viewer)
     if (viewer.isDestroyed()) return
     clearTaskTunnelSection(viewer)
     for (const action of undo.reverse()) action()
-    viewer.camera.setView({ destination: previous.position, orientation: { direction: previous.direction, up: previous.up } })
+    if (restoreCamera) viewer.camera.setView({ destination: previous.position, orientation: { direction: previous.direction, up: previous.up } })
     viewer.scene.requestRender()
   }
   try {
@@ -121,14 +123,16 @@ export function presentTaskScene(viewer: C.Viewer, ids: readonly string[], chain
       return restore
     }
     if (excavation?.ready || testSupports.some(model => model.ready)) {
-      const combined = C.BoundingSphere.fromBoundingSpheres(spheres)
       const handover = excavation?.ready && testSupports.length > 0
-      const offset = handover && !geophysical ? excavationHandoverOffset(station.heading,combined.radius)
-        : new C.HeadingPitchRange(station.heading + (handover ? 1.03 : -.65), handover ? -.30 : -.45, Math.max(48, combined.radius * 3))
-      viewer.camera.viewBoundingSphere(combined,offset)
-      viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
-      if(viewer.container.closest('.dashboard-container')) viewer.camera.moveRight(combined.radius * .35)
-      fitTaskCameraToViewport(viewer,combined)
+      if (frameAssembly) {
+        const combined = C.BoundingSphere.fromBoundingSpheres(spheres)
+        const offset = handover && !geophysical ? excavationHandoverOffset(station.heading,combined.radius)
+          : new C.HeadingPitchRange(station.heading + (handover ? 1.03 : -.65), handover ? -.30 : -.45, Math.max(48, combined.radius * 3))
+        viewer.camera.viewBoundingSphere(combined,offset)
+        viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
+        if(viewer.container.closest('.dashboard-container')) viewer.camera.moveRight(combined.radius * .35)
+        fitTaskCameraToViewport(viewer,combined)
+      }
       if (handover) undo.push(installExcavationSupportContext(viewer, ids, chainage, excavation))
       if (excavation?.ready && !geophysical) {
         const support = getTestSectionSupportSummaries(ids)[0]

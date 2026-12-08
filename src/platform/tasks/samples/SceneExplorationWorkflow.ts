@@ -130,7 +130,11 @@ function compatibleAssembly(ids: readonly string[]): boolean {
       ids.every(id => id === 'rock.tsp-integrity' || id === 'rock.reveal-interpretation' || id === 'blast.design-data' || isThreeBenchResourceId(id) || isTestSupportId(id))
   }
   if (ids.includes('ventilation.co-analysis') && ids.includes('blast.effect')) {
-    return ids.every(id => id === 'ventilation.co-analysis' || id === 'blast.effect' || id === 'rock.design-grade' || id === JET_FAN_ID)
+    const retained = ['ventilation.co-analysis', 'blast.effect', 'rock.design-grade', JET_FAN_ID]
+    const supply = ids.includes(AXIAL_FAN_ID) || ids.includes(AXIAL_FAN_DUCT_ID)
+    return supply ? retained.every(id => uniqueIds.has(id)) && uniqueIds.has(AXIAL_FAN_ID) &&
+      ids.every(id => [...retained, AXIAL_FAN_ID, AXIAL_FAN_DUCT_ID].includes(id))
+      : ids.every(id => retained.includes(id))
   }
   if (ids.includes(JET_FAN_ID)) {
     const others = ids.filter(id=>id!==JET_FAN_ID)

@@ -41,6 +41,7 @@ export type AssemblyProgress =
 
 export interface ToolExecutionContext {
   onAssemblyProgress?: (progress: AssemblyProgress) => void
+  signal?: AbortSignal
 }
 
 export interface ToolRegistration {

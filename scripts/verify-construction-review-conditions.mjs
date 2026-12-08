@@ -17,7 +17,8 @@ const cases = [
     resources: ['rock.three-bench', 'support.test-section-zz-ivb', 'blast.design-data', 'rock.reveal-interpretation'] },
   { key: 'handoff', title: '爆后排烟与出渣交接复盘', mileage: 'YK4+000', chainage: 4000,
     placement: '洞顶射流风机布置在开挖基准后方12米，出风朝里程增大方向。', stage: 'handoff',
-    resources: ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis'] },
+    resources: ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis',
+      'ventilation.axial-fan', 'ventilation.axial-fan-duct'] },
 ]
 const [support, handoff] = cases
 const sequences = [

@@ -45,7 +45,8 @@ export const VENTILATION_MODEL_MATRIX = Cesium.Matrix4.multiply(
 export const VENTILATION_COMBINATION_RANGE_YK = { start: 3900, end: 4100 } as const
 const combinedStart = chainageService.positionAt(VENTILATION_COMBINATION_RANGE_YK.start)!
 const combinedEnd = chainageService.positionAt(VENTILATION_COMBINATION_RANGE_YK.end)!
-const combinedCenter = chainageService.positionAt(4000)!
+const combinedCenterChainage = (VENTILATION_COMBINATION_RANGE_YK.start + VENTILATION_COMBINATION_RANGE_YK.end) / 2
+const combinedCenter = chainageService.positionAt(combinedCenterChainage)!
 const combinedHeading = Math.atan2(
   (combinedEnd.longitude - combinedStart.longitude) * 111320 * Math.cos(Cesium.Math.toRadians(combinedCenter.latitude)),
   (combinedEnd.latitude - combinedStart.latitude) * 110940,
@@ -54,7 +55,7 @@ const combinedRotation = new Cesium.Matrix3()
 Cesium.Matrix3.setColumn(combinedRotation, 0, new Cesium.Cartesian3(-Math.cos(combinedHeading), Math.sin(combinedHeading), 0), combinedRotation)
 Cesium.Matrix3.setColumn(combinedRotation, 1, Cesium.Cartesian3.UNIT_Z, combinedRotation)
 Cesium.Matrix3.setColumn(combinedRotation, 2, new Cesium.Cartesian3(Math.sin(combinedHeading), Math.cos(combinedHeading), 0), combinedRotation)
-const combinedReference = new Cesium.Cartesian3(0, 3.764577, 3905.151001)
+const combinedReference = new Cesium.Cartesian3(0, 3.764577, VENTILATION_LOCAL_REFERENCE.z)
 const combinedTranslation = Cesium.Cartesian3.negate(
   Cesium.Matrix3.multiplyByVector(combinedRotation, combinedReference, new Cesium.Cartesian3()), new Cesium.Cartesian3())
 const combinedLocal = Cesium.Matrix4.fromRotationTranslation(combinedRotation, combinedTranslation)
@@ -77,6 +78,8 @@ export function captureVentilationFrame(combined = useCombinedCfdPlacement) {
     toWorld: (position: Cesium.Cartesian3) => Cesium.Matrix4.multiplyByPoint(matrix, position, new Cesium.Cartesian3()),
     vectorToWorld: (vector: Cesium.Cartesian3) => Cesium.Matrix4.multiplyByPointAsVector(matrix, vector, new Cesium.Cartesian3()),
     toLocal: (position: Cesium.Cartesian3) => Cesium.Matrix4.multiplyByPoint(inverse, position, new Cesium.Cartesian3()),
+    displayChainage: (sourceChainage: number) => sourceChainage + (combined
+      ? combinedCenterChainage - combinedReference.z : VENTILATION_DISPLAY_ENTRANCE_CHAINAGE_YK),
   }
 }
 

@@ -3,6 +3,7 @@ export const benchResponseStages = ['upper-support', 'middle-excavated'] as cons
 export const benchResponseSchemes = ['ivb-arch', 'va-arch'] as const
 export type BenchResponseStage = typeof benchResponseStages[number]
 export type BenchResponseScheme = typeof benchResponseSchemes[number]
+export type BenchStressView = 'phase' | 'change'
 type Pair = [number, number]
 type ResponseStage = {
   id: BenchResponseStage
@@ -80,4 +81,63 @@ export const stressPalette = [
 export function stressColorIndex(value: number, range: readonly [number, number]) {
   return Math.max(0, Math.min(stressPalette.length - 1,
     Math.floor((value - range[0]) / (range[1] - range[0]) * stressPalette.length)))
+}
+
+export const stressChangePalette = [
+  '#303a9d', '#355db5', '#4d81cc', '#7aa9dc', '#accbe3', '#d4dde0',
+  '#f4d8aa', '#ecae71', '#e47c48', '#c95536', '#9d332f',
+] as const
+export const newlyExcavatedColor = '#425163'
+const relativeChangeBins = [.02, .05, .1, .2, .4]
+export const formatStressChange = (value: number, digits = 3) =>
+  value.toLocaleString('en-US', { signDisplay: 'exceptZero', minimumFractionDigits: digits, maximumFractionDigits: digits })
+
+export function stressChangeColorIndex(value: number, maxAbsoluteValue: number) {
+  const offset = relativeChangeBins.filter(boundary => Math.abs(value) > boundary * maxAbsoluteValue).length
+  return relativeChangeBins.length + Math.sign(value) * offset
+}
+
+export function stressChangeBands(limit: number) {
+  const positive = relativeChangeBins.map(boundary => boundary * limit)
+  const boundaries = [-limit, ...positive.slice().reverse().map(value => -value), ...positive, limit]
+  return stressChangePalette.map((color, i) => ({ color, min: boundaries[i], max: boundaries[i + 1] }))
+}
+
+/** Both stages share one mesh. Exclude excavation voids from the signed subtraction. */
+export function compareBenchStageStress(data: BenchResponseData) {
+  const cases = data.schemes.map(scheme => {
+    const [upper, middle] = scheme.stages
+    const values = middle.sigmaZMPa.map((value, i) => {
+      const start = upper.sigmaZMPa[i]
+      return value === null || start === null ? null : value - start
+    })
+    const excavated = middle.sigmaZMPa.map((value, i) => value === null && upper.sigmaZMPa[i] !== null)
+    const paired = values.filter(value => value !== null)
+    if (!paired.length || !paired.every(finite)) throw Error('施工步没有可比较的共同围岩应力单元')
+    const extentMPa: readonly [number, number] = [Math.min(...paired), Math.max(...paired)]
+    return { id: scheme.id, values, excavated, extentMPa, pairedCount: paired.length,
+      excavatedCount: excavated.filter(Boolean).length,
+      springlineMPa: middle.rightSpringlineRockSigmaZMPa - upper.rightSpringlineRockSigmaZMPa }
+  })
+  const limit = Math.max(1, Math.ceil(Math.max(...cases.flatMap(item => item.extentMPa.map(Math.abs)))))
+  return { cases, rangeMPa: [-limit, limit] as const }
+}
+
+/** Resolve the displayed source triangle containing a point in section coordinates. */
+export function pickBenchElement(data: BenchResponseData, x: number, z: number, isDisplayed: (index: number) => boolean) {
+  const [minX, maxX, minZ, maxZ] = data.bounds
+  if (!finite(x) || !finite(z) || x < minX || x > maxX || z < minZ || z > maxZ) return undefined
+  const tolerance = 1e-9
+  for (const [index, element] of data.elements.entries()) {
+    if (!isDisplayed(index)) continue
+    const [a, b, c] = element.map(vertex => data.points[vertex])
+    const abX = b[0] - a[0], abZ = b[1] - a[1]
+    const acX = c[0] - a[0], acZ = c[1] - a[1]
+    const determinant = abX * acZ - abZ * acX
+    if (Math.abs(determinant) < tolerance) continue
+    const offsetX = x - a[0], offsetZ = z - a[1]
+    const alongAB = (offsetX * acZ - offsetZ * acX) / determinant
+    const alongAC = (abX * offsetZ - abZ * offsetX) / determinant
+    if (alongAB >= -tolerance && alongAC >= -tolerance && alongAB + alongAC <= 1 + tolerance) return index
+  }
 }

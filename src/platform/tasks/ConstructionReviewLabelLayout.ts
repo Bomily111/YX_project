@@ -2,7 +2,7 @@ import * as C from 'cesium'
 import { readTaskViewport, taskViewportOverlays, type ScreenRect } from './TaskViewport'
 
 type LabelPosition = { x: number; y: number; origin: C.HorizontalOrigin }
-type LabelEntry = { entity: C.Entity; preferred: LabelPosition; optional: boolean; leaderTarget?: C.Cartesian3 }
+type LabelEntry = { entity: C.Entity; preferred: LabelPosition; initiallyShown: boolean; optional: boolean; leaderTarget?: C.Cartesian3 }
 type Viewport = NonNullable<ReturnType<typeof readTaskViewport>>
 
 function intersects(a: ScreenRect, b: ScreenRect) {
@@ -15,6 +15,9 @@ function fits(rect: ScreenRect, viewport: Viewport, occupied: readonly ScreenRec
 }
 
 /** Place static review labels after the camera and visible overlays settle. */
+export type ReviewLabelLayout = ReturnType<typeof installReviewLabelLayout>
+export type AirReviewLabels = Pick<ReviewLabelLayout, 'track' | 'untrack' | 'schedule'>
+
 export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boolean) {
   const scene = viewer.scene
   const entries = new Map<C.Entity, LabelEntry>()
@@ -24,6 +27,7 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
   let pending: (() => void) | undefined
   let leaderCanvas: HTMLCanvasElement | undefined
   let focusedLeader: C.Entity | undefined
+  let contextFilter: ((entity: C.Entity) => boolean) | undefined
 
   const clearLeaders = () => {
     leaderCanvas?.remove()
@@ -149,6 +153,10 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
     }
     let changed = false
     for (const { entity, preferred, optional, leaderTarget } of [...entries.values()].sort((a, b) => Number(a.optional) - Number(b.optional))) {
+      if (contextFilter && !contextFilter(entity)) {
+        if (apply(entity, preferred, false)) changed = true
+        continue
+      }
       const box = screenBox(entity)
       if (!box) continue
       const choices: LabelPosition[] = [preferred]
@@ -219,11 +227,22 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
   return {
     track(entity: C.Entity, optional = false, leaderTarget?: C.Cartesian3) {
       if (!entity.label) return
-      entries.set(entity, { entity, preferred: labelPosition(entity), optional, leaderTarget })
+      entries.set(entity, { entity, preferred: labelPosition(entity),
+        initiallyShown: entity.label.show?.getValue(viewer.clock.currentTime) ?? true, optional, leaderTarget })
       schedule()
     },
-    untrack(entity: C.Entity) { entries.delete(entity); schedule() },
+    untrack(entity: C.Entity) {
+      const entry = entries.get(entity)
+      if (!entry) return
+      entries.delete(entity)
+      if (!viewer.isDestroyed()) apply(entity, entry.preferred, entry.initiallyShown)
+      schedule()
+    },
     protectTarget(position: C.Cartesian3) { protectedTargets.push(C.Cartesian3.clone(position)); schedule() },
+    setContextFilter(filter?: (entity: C.Entity) => boolean) {
+      contextFilter = filter
+      schedule()
+    },
     setLeaderFocus(entity?: C.Entity) {
       focusedLeader = entity && entries.get(entity)?.leaderTarget ? entity : undefined
       schedule()
@@ -240,7 +259,7 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
       pending?.()
       pending = undefined
       clearLeaders()
-      for (const { entity, preferred } of entries.values()) apply(entity, preferred, true)
+      for (const { entity, preferred, initiallyShown } of entries.values()) apply(entity, preferred, initiallyShown)
       scene.requestRender()
     },
     fitsViewport(entity: C.Entity, viewport: Viewport) {
@@ -262,6 +281,9 @@ export function installReviewLabelLayout(viewer: C.Viewer, initiallyEnabled: boo
       clearLeaders()
       resize.disconnect()
       chatRoot?.removeEventListener('transitionend', afterChatTransition, true)
+      if (!viewer.isDestroyed()) {
+        for (const { entity, preferred, initiallyShown } of entries.values()) apply(entity, preferred, initiallyShown)
+      }
       entries.clear()
     },
   }

@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core'
 
 const base = process.env.BROWSER_APP_URL ?? 'http://127.0.0.1:5178'
 const output = process.env.ACCEPTANCE_OUTPUT_DIR ?? 'docs/verification/2026-11-23-construction-review-final'
+const runExamples = process.env.ACCEPTANCE_AUTOMATIC_EXAMPLES === '1'
 const browser = await chromium.launch({
   executablePath: process.env.EDGE_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   args: process.env.ACCEPTANCE_HARDWARE_GPU === '1'
@@ -24,7 +25,9 @@ try {
     const path = new URL(response.url()).pathname
     if (response.ok() && path.startsWith('/data/workface-surface/')) workfaceRequests.add(path)
   })
-  await page.goto(base, { waitUntil: 'domcontentloaded' })
+  const evaluationUrl = new URL(base)
+  evaluationUrl.searchParams.set('taskControls', 'manual')
+  await page.goto(evaluationUrl.toString(), { waitUntil: 'domcontentloaded' })
   await page.locator('.agent-fab').click()
   const input = page.locator('.agent-input')
   const panel = page.getByTestId('construction-review')
@@ -476,8 +479,25 @@ try {
       sameCamera: true, sameModelMatrices: true, sameReferences: true, restoresDisplay: true,
       defaultSizes: enhanced.silhouettes.map(style => style.size), distantSizes, nearSizes }
   }
+  await page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { camera, scene } = viewerService.require()
+    const entry = window.Cesium.Cartesian3.clone(camera.positionWC)
+    const direction = window.Cesium.Cartesian3.clone(camera.directionWC)
+    const motion = { frames: 0, maxPositionM: 0, maxDirectionDelta: 0 }
+    const unsubscribe = scene.postRender.addEventListener(() => {
+      const { Cartesian3 } = window.Cesium
+      motion.frames++
+      motion.maxPositionM = Math.max(motion.maxPositionM, Cartesian3.distance(camera.positionWC, entry))
+      motion.maxDirectionDelta = Math.max(motion.maxDirectionDelta, Cartesian3.distance(camera.directionWC, direction))
+    })
+    window.finishSupportSwapMeasurement = () => { unsubscribe(); return motion }
+  })
   await send('复核拟变更版本')
   const sideCandidate = await assertComponentAcrossVersions('candidate', sideBaseline.camera, 'system_anchor')
+  const swapMotion = await page.evaluate(() => window.finishSupportSwapMeasurement())
+  assert(swapMotion.frames > 1)
+  assert(swapMotion.maxPositionM < 1e-6 && swapMotion.maxDirectionDelta < 1e-12, JSON.stringify(swapMotion))
   assert.equal(sideCandidate.supportDetailView, true)
   assert.equal(sideCandidate.supportReference.start, sideBaseline.supportReference.start)
   assert.equal(sideCandidate.supportReference.end, sideBaseline.supportReference.end)
@@ -487,7 +507,7 @@ try {
   await componentStatus.getByRole('button', { name: '返回整体' }).click()
   await assertComponentAcrossVersions('candidate', after.camera, 'system_anchor')
   report.supportSideView = { overviewSpanPx: sharedBaseline.projectedSpan.width, sideSpanPx: sideBaseline.projectedSpan.width,
-    sameSideCameraAcrossVersions: true, restoresOverview: true }
+    sameSideCameraAcrossVersions: true, restoresOverview: true, motionDuringSwap: swapMotion }
   await page.screenshot({ path: `${output}/shared-candidate.png` })
   await componentButton('锁脚锚杆').click()
   await send('复核原支护版本')
@@ -511,7 +531,7 @@ try {
   assert.equal(revisited.workfaceReady, true)
   assert.deepEqual(revisited.references, face.references)
 
-  const ventilation = ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis']
+  const ventilation = ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis', 'ventilation.axial-fan', 'ventilation.axial-fan-duct']
   const blastRequest = '夜班完成一个开挖循环后，请做爆后排烟与出渣交接复盘。先对照爆后断面，然后核对排烟与监测，最后列出出渣班组接班需要的同循环记录。'
   const blast = await stage(`先仅启动复核。工点 ＹＫ４＋０００（旧标 DK280+984）。${blastRequest}`,
     'blast', ventilation, 'blast')
@@ -522,6 +542,8 @@ try {
   assert.deepEqual(handoff.references, ['爆后点云 · YK4+000', '洞顶射流风机 · YK3+988'])
   assert.equal(handoff.stationGap, '展示里程相差 12 m')
   assert.equal(await panel.getByTestId('review-station-gap').innerText(), handoff.stationGap)
+  await send('恢复完整洞壁')
+  await panel.getByTestId('handoff-tunnel-section').waitFor({ state: 'detached' })
   await verifyReferenceLink('handoff', handoff, { station: 3988, role: 'jet-fan', buttonName: '定位洞顶射流风机 YK3+988', event: '启风' })
   await panel.getByRole('button', { name: '定位洞顶射流风机 YK3+988' }).press('Enter')
   await verifyReferenceLink('handoff', handoff, { station: 4000, role: 'blast-cloud', buttonName: '定位爆后点云 YK4+000', event: '起爆' })
@@ -530,11 +552,14 @@ try {
   const originalShellAlpha = await page.evaluate(async ({ x, y }) => {
     const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
     const { getFocusedTunnelSegment, getTunnelGlbSegment } = await import('/src/utils/Common/DrawLine.ts')
+    const { getActiveJetFan } = await import('/src/modules/ventilation/axial-fan-resource.ts')
     const { scene, canvas } = viewerService.require()
     const shell = getTunnelGlbSegment(getFocusedTunnelSegment())
     const bounds = canvas.getBoundingClientRect()
     const point = new window.Cesium.Cartesian2(x - bounds.left, y - bounds.top)
-    if (scene.pick(point)?.primitive !== shell) throw Error('遮挡试验未命中当前隧道外壳')
+    const fan = getActiveJetFan()
+    const firstGeometry = scene.drillPick(point, 10).find(pick => pick.primitive === shell || pick.primitive === fan)
+    if (firstGeometry?.primitive !== shell) throw Error('遮挡试验所选像素的外壳不在射流风机前方')
     const alpha = shell.color.alpha
     shell.color = shell.color.withAlpha(1)
     scene.requestRender()
@@ -635,13 +660,37 @@ try {
     }
     return viewerService.require().entities.values.filter(item => item.id.startsWith('construction-review-')).length
   }), 0)
-  const automaticGeology = await send(geologyRequest)
+  let automaticGeology
+  if (runExamples) {
+    await page.getByRole('button', { name: '清空对话', exact: true }).click()
+    await page.getByTestId('review-preset-geology-change').click()
+    await assistants.last().waitFor({ timeout: 120000 })
+    automaticGeology = await assistants.last().innerText()
+    assert.equal(await page.getByTestId('bench-response').count(), 1)
+    assert.match(automaticGeology, /26\.25 m/)
+  } else automaticGeology = await send(geologyRequest)
   assert.match(automaticGeology, /观察掌子面岩面[\s\S]*揭示与影响范围[\s\S]*看爆后断面和开挖图[\s\S]*复核原支护版本[\s\S]*复核拟变更版本/)
-  assert.equal(await panel.getAttribute('data-stage'), 'candidate')
-  const automaticBlast = await send(blastRequest)
-  assert.match(automaticBlast, /爆后断面[\s\S]*排烟与监测[\s\S]*出渣交接/)
+  const geologyStage = runExamples ? 'response' : 'candidate'
+  assert.equal(await panel.getAttribute('data-stage'), geologyStage)
+  const geologyScene = await readScene(geologyStage)
+  const automaticBlast = await send(runExamples
+    ? '在 YK4+000 复盘爆后排烟和出渣交接。请比较第 60 秒的气体和粉尘浓度，用 70 m³/s 风量核对出渣路线。看制冷温度，环绕风筒出口，再演示车辆待命与装运。'
+    : blastRequest)
+  assert.match(automaticBlast, /复盘结论[\s\S]*现场出渣待确认/)
   assert.equal(await panel.getAttribute('data-stage'), 'handoff')
+  const blastScene = await readScene('handoff')
+  assert(geologyScene.sameCanvas && blastScene.sameCanvas)
+  assert.notEqual(geologyScene.taskId, blastScene.taskId)
+  assert.equal(await page.getByTestId('bench-response').count(), 0)
+  if (runExamples) {
+    assert.match(await page.getByTestId('mucking-route-air').innerText(), /60 秒、70 m³\/s.*YK3\+956–YK3\+960/)
+    assert(await page.evaluate(async () => {
+      const { screenSpaceEventRegistry } = await import('/src/platform/input/ScreenSpaceEventRegistry.ts')
+      return !screenSpaceEventRegistry.get('task.bench-response-pick')
+    }))
+  }
   report.automatic = { geology: automaticGeology, blast: automaticBlast }
+  report.sameViewerAcrossTasks = { geology: geologyScene.taskId, blast: blastScene.taskId, oldBenchReleased: true }
   await send('复位当前任务场景，释放本次任务模型并恢复主场景。')
   await panel.waitFor({ state: 'detached' })
   assert.deepEqual(report.pageErrors, [])

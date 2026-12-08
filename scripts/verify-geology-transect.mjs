@@ -4,16 +4,19 @@ import { chromium } from 'playwright-core'
 
 const base = new URL(process.env.BROWSER_APP_URL ?? 'http://127.0.0.1:5218')
 const ablation = process.env.ACCEPTANCE_TRANSECT_ABLATION === '1'
+const automaticOrbit = process.env.ACCEPTANCE_AUTOMATIC_ORBIT === '1'
+const shortcut = process.env.ACCEPTANCE_REVIEW_SHORTCUT === '1'
+const viewport = { width: Number(process.env.ACCEPTANCE_VIEWPORT_WIDTH ?? 1440), height: Number(process.env.ACCEPTANCE_VIEWPORT_HEIGHT ?? 960) }
 if (ablation) base.searchParams.set('taskControls', 'manual')
 const output = process.env.ACCEPTANCE_OUTPUT_DIR ?? 'docs/verification/2026-12-02-geology-transect'
 await mkdir(output, { recursive: true })
-const report = { passed: false, errors: [], checks: {} }
+const report = { passed: false, viewport, errors: [], checks: {} }
 const browser = await chromium.launch({
   executablePath: process.env.EDGE_PATH ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   args: ['--enable-webgl', '--use-gl=angle', '--use-angle=d3d11'],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  const page = await browser.newPage({ viewport })
   page.on('pageerror', error => report.errors.push(error.message))
   await page.goto(base.toString(), { waitUntil: 'domcontentloaded' })
   await page.locator('.agent-fab').click()
@@ -59,6 +62,8 @@ try {
   assert.equal(initial.designGrade, 'IV')
   assert.equal(initial.fusedGrade, 'IV')
   assert(initial.temCovered)
+  assert.equal(initial.nextAnomaly.start, 2269.25)
+  assert.match(initial.summary, /前方 19\.25 m/)
   assert.equal(initial.faces.length, 3)
   assert(initial.range.start < 2244 && initial.range.end === 2344)
   const before = await scene()
@@ -141,17 +146,111 @@ try {
   const failed = await call('review_geology_transect', { layer: 'rock.tsp-hardness' })
   assert.match(failed.error, /不可用/)
   assert.equal((await scene()).layerKey, 'tsp_anomaly')
+  await page.unroute('**/data/tsp_actual/hardness.json')
   assert.equal((await call('review_geology_transect', { station: 2400 })).error.includes('超出'), true)
+  const savedReference = await call('review_geology_transect', { station: 2272, windowM: 8 })
+  assert.equal(savedReference.slice.requestedLengthM, 8)
   await send('查看爆后断面和开挖图')
   assert.equal(await panel.count(), 0)
   const released = await scene()
   assert.equal(released.layerKey, null)
   assert.equal(released.stationLabel, undefined)
+  await send('回看揭示')
+  await panel.getByRole('combobox', { name: '三维围岩图层' }).waitFor()
+  await page.waitForFunction(() => document.querySelector('[aria-label="三维围岩图层"]')?.value === 'rock.tsp-anomaly' &&
+    !document.querySelector('[aria-label="三维围岩图层"]')?.disabled)
+  const recalled = await call('review_geology_transect')
+  assert.equal(recalled.station, savedReference.station)
+  assert.equal(recalled.slice.requestedLengthM, savedReference.slice.requestedLengthM)
+  assert(Math.abs(recalled.slice.renderedLengthM - 8) < 1e-6)
+  await send('查看分步响应')
+  const previousAtResponse = await call('review_bench_response')
+  assert.equal(previousAtResponse.station, 2250)
+  assert.equal(previousAtResponse.priorStation, 2272)
+  assert.equal(previousAtResponse.priorAnomaly.start, 2269.25)
+  assert.match(await page.getByTestId('bench-response').innerText(), /TSP-A01.*YK2\+269\.25/)
+  report.checks.referenceContinuity = { station: recalled.station, layer: recalled.layer.id,
+    windowM: recalled.slice.renderedLengthM, responseStation: previousAtResponse.station, anomaly: previousAtResponse.priorAnomaly }
   const calculated = JSON.parse(await readFile('public/data/rock/yk2250-bench-response.json', 'utf8'))
-  await send('请做 YK2+244 地质揭示后的开挖与支护变更复核，比较施工步的拱脚应力和拱顶沉降。')
+  if (shortcut || automaticOrbit) {
+    await page.evaluate(async () => {
+      const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+      const viewer = viewerService.require()
+      window.geologyObservations = []
+      let current
+      new MutationObserver(() => {
+        const label = document.querySelector('[data-observing-scene]')?.dataset.observingScene
+        const stage = document.querySelector('[data-testid="construction-review"]')?.dataset.stage
+        const layer = document.querySelector('[aria-label="三维围岩图层"]')?.value
+        if (current && current.label !== label) {
+          current.ms = Math.round(performance.now() - current.start)
+          window.geologyObservations.push(current)
+          current = undefined
+        }
+        if (!current && label) {
+          const { positionWC, directionWC } = viewer.camera
+          const camera = [positionWC, directionWC].flatMap(({ x, y, z }) => [x, y, z])
+          const station = viewer.entities.getById('review-geology-station')?.label.text.getValue()
+          current = { label, stage, layer, camera, station, start: performance.now() }
+        }
+        if (current && current.stage !== stage) current.changedStage = true
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-observing-scene', 'data-stage'] })
+    })
+    if (shortcut) {
+      await page.getByRole('button', { name: '清空对话', exact: true }).click()
+      const preset = page.getByTestId('review-preset-geology-change')
+      assert.match(await preset.innerText(), /围岩揭示与初支调整[\s\S]*YK2\+244/)
+      await preset.click()
+      const naturalLanguage = await page.locator('.agent-messages .msg-row.user').innerText()
+      assert.match(naturalLanguage, /在 YK2\+244 做地质揭示后的开挖与支护变更复核.*应力变化图/)
+      await assistants.last().waitFor({ timeout: 120000 })
+      report.checks.exampleMessage = naturalLanguage
+    } else {
+      await send(await page.evaluate(async () => (await import('/src/platform/tasks/ConstructionReview.ts')).geologyReviewRequest))
+    }
+  } else {
+    await send('请做 YK2+244 地质揭示后的开挖与支护变更复核，比较施工步的拱脚应力和拱顶沉降。')
+  }
   const responsePanel = page.getByTestId('bench-response')
   await responsePanel.waitFor()
   assert.match(await assistants.last().innerText(), /2\.79 增至 3\.03 mm/)
+  if (shortcut || automaticOrbit) {
+    const summary = await assistants.last().innerText()
+    assert.match(summary, /复盘结论[\s\S]*监测确定是否调整/)
+    assert.match(summary, /同一站位的 6 m 窗口对照TSP 完整度、TSP 坚硬度、TEM 视电阻率/)
+    assert.match(summary, /拟变更模型显示额外的锁脚锚杆分组/)
+    assert.match(summary, /TSP-A01.*距初支展示段末端向前 26\.25 m/)
+    assert.match(summary, /已慢速环绕查看断面和分部初支/)
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.agent-messages')
+      const heading = list?.querySelector('.review-result:last-child .msg-bubble b')
+      const bounds = heading?.getBoundingClientRect(), viewport = list?.getBoundingClientRect()
+      return bounds && viewport && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom
+    })
+    const observations = await page.evaluate(() => window.geologyObservations)
+    assert.deepEqual(observations.map(({ label, stage }) => [label, stage]), [
+      ['观察掌子面岩面', 'workface'], ['揭示与影响范围', 'reveal'],
+      ['TSP 完整度窗口', 'reveal'], ['TSP 坚硬度窗口', 'reveal'], ['TEM 视电阻率窗口', 'reveal'], ['TSP 异常段位置', 'reveal'],
+      ['看爆后断面和开挖图', 'opening-profile'], ['复核原支护版本', 'baseline'], ['复核拟变更版本', 'candidate'],
+      ['上台阶初支后', 'response'],
+    ])
+    assert(observations.every(observation => !observation.changedStage && observation.ms >= 2700))
+    assert.deepEqual(observations.slice(2, 6).map(({ layer }) => layer), [
+      'rock.tsp-integrity', 'rock.tsp-hardness', 'rock.tem-resistivity', 'rock.tsp-anomaly',
+    ])
+    const sameWindow = observations.slice(2, 5)
+    assert(sameWindow.every(observation => observation.station === 'YK2+250 观察断面'))
+    assert(sameWindow.every(observation => observation.camera.every((value, index) => Math.abs(value - sameWindow[0].camera[index]) < 1e-6)))
+    assert.equal(observations[5].station, 'YK2+272.75 观察断面')
+    const automatic = await call('review_bench_response')
+    assert.equal(automatic.stressView, 'change')
+    assert.equal(automatic.priorStation, (initial.nextAnomaly.start + initial.nextAnomaly.end) / 2)
+    assert.equal(automatic.priorAnomaly?.label, initial.nextAnomaly.label)
+    await responsePanel.getByRole('button', { name: '恢复环绕前视角', exact: true }).click()
+    await page.screenshot({ path: output + '/completed-geology-preset.png' })
+    report.checks.automaticReview = { observations, summary, station: automatic.station, stressView: automatic.stressView, anomaly: automatic.priorAnomaly }
+    await call('review_bench_response', { phase: 'middle-excavated' })
+  }
   const last = await call('review_bench_response')
   assert.equal(last.phase, 'middle-excavated')
   assert.equal(last.station, 2250)
@@ -179,6 +278,184 @@ try {
   assert.equal((await responsePrimitives()).shown, stateB.shown - 1)
   await page.waitForTimeout(300)
   await page.screenshot({ path: output + '/response-upper-cross-section.png' })
+  const trend = responsePanel.getByRole('img', { name: '两施工步的拱顶沉降' })
+  const trendBox = await trend.boundingBox()
+  assert(trendBox && trendBox.width > 180)
+  await trend.click({ position: { x: trendBox.width * .72, y: trendBox.height * .47 } })
+  assert.equal((await call('review_bench_response')).phase, 'middle-excavated')
+  assert.equal((await responsePrimitives()).shown, stateB.shown)
+  const sectionPlot = responsePanel.getByRole('img', { name: '中台阶开挖后断面竖向应力' })
+  const sectionBox = await sectionPlot.boundingBox()
+  assert(sectionBox)
+  const [minX, maxX, minZ, maxZ] = calculated.bounds
+  const projectSection = (x, z) => {
+    const scale = Math.min(302 / (maxX - minX), 221 / (maxZ - minZ))
+    return { x: sectionBox.width * (.5 + (x - (minX + maxX) / 2) * scale / 320),
+      y: sectionBox.height * (.5 - (z - (minZ + maxZ) / 2) * scale / 235) }
+  }
+  await sectionPlot.click({ position: projectSection(...calculated.crown) })
+  assert.equal((await call('review_bench_response')).pointFocus, 'crown')
+  const rightPin = await page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const viewer = viewerService.require()
+    const entity = viewer.entities.values.find(item => item.label?.text?.getValue() === '右拱脚' && item.point)
+    const position = entity.position.getValue(viewer.clock.currentTime)
+    const { x, y } = window.Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, position)
+    const bounds = viewer.canvas.getBoundingClientRect()
+    return { x: x + bounds.left, y: y + bounds.top }
+  })
+  await page.mouse.click(rightPin.x, rightPin.y)
+  await responsePanel.getByRole('button', { name: '标出右拱脚', pressed: true }).waitFor()
+  report.checks.responseChart = { selectedStageFromTrend: 'middle-excavated', sectionClick: 'crown', sceneClick: 'springline' }
+  await responsePanel.getByRole('button', { name: '上台阶初支后', exact: true }).click()
+  const comparisonCamera = (await scene()).camera
+  await send('查看 YK2+250 应力变化图，标出右拱脚')
+  assert.match(await assistants.last().innerText(), /共同|同单元/)
+  const change = await call('review_bench_response')
+  const [upper, middle] = calculated.schemes[0].stages
+  const differences = middle.sigmaZMPa.map((stress, i) => stress === null || upper.sigmaZMPa[i] === null ? null : stress - upper.sigmaZMPa[i])
+  const finite = differences.filter(stress => stress !== null)
+  const excavated = middle.sigmaZMPa.map((stress, i) => stress === null && upper.sigmaZMPa[i] !== null)
+  assert.equal(change.stressView, 'change')
+  assert.equal(change.phase, 'middle-excavated')
+  assert.equal(change.difference.pairedCount, finite.length)
+  assert.equal(change.difference.excavatedCount, excavated.filter(Boolean).length)
+  assert.deepEqual(change.difference.extentMPa, [Math.min(...finite), Math.max(...finite)])
+  assert.equal(change.difference.springlineMPa, middle.rightSpringlineRockSigmaZMPa - upper.rightSpringlineRockSigmaZMPa)
+  assert.match(await responsePanel.getByTestId('bench-springline-change').innerText(), /\+0\.246 MPa/)
+  const rightFootLabel = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const view = viewerService.require()
+    return view.entities.values.find(entity => entity.name === '右拱脚' && entity.point)?.label.text.getValue(view.clock.currentTime)
+  })
+  assert.equal(await rightFootLabel(), '右拱脚 Δσz +0.246 MPa')
+  assert((await scene()).camera.every((value, index) => Math.abs(value - comparisonCamera[index]) < 1e-7))
+  const centroid = i => calculated.elements[i].map(index => calculated.points[index])
+    .reduce(([x, z], [nextX, nextZ]) => [x + nextX / 3, z + nextZ / 3], [0, 0])
+  const mostCompressed = centroid(differences.indexOf(Math.min(...finite)))
+  const excavationCell = excavated.flatMap((removed, i) => removed ? [centroid(i)] : [])
+    .sort(([x, z], [a, b]) => Math.hypot(x, z - 1.2) - Math.hypot(a, b - 1.2))[0]
+  const differenceCanvas = responsePanel.getByRole('img', { name: '中台阶开挖前后竖向应力变化' })
+  await differenceCanvas.waitFor()
+  const colors2D = await differenceCanvas.evaluate((canvas, { points, bounds }) => {
+    const [minX, maxX, minZ, maxZ] = bounds
+    const scale = Math.min((canvas.width - 18) / (maxX - minX), (canvas.height - 14) / (maxZ - minZ))
+    const ctx = canvas.getContext('2d')
+    return points.map(([x, z]) => Array.from(ctx.getImageData(
+      Math.round(canvas.width / 2 + (x - (minX + maxX) / 2) * scale),
+      Math.round(canvas.height / 2 - (z - (minZ + maxZ) / 2) * scale), 1, 1).data).slice(0, 3))
+  }, { points: [mostCompressed, excavationCell], bounds: calculated.bounds })
+  const colors3D = scheme => page.evaluate(async id => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const primitives = viewerService.require().scene.primitives
+    const list = Array.from({ length: primitives.length }, (_, i) => primitives.get(i))
+    return ['0', 'excavated'].map(bin => list.filter(primitive => primitive instanceof window.Cesium.Primitive && primitive.show && primitive.ready)
+      .map(primitive => primitive.getGeometryInstanceAttributes(`bench-response/${id}/change/${bin}`)?.color)
+      .filter(Boolean).map(color => Array.from(color).slice(0, 3)))
+  }, scheme)
+  await page.waitForTimeout(300)
+  const activeColors = await colors3D('ivb-arch')
+  assert.deepEqual(activeColors, [[[48, 58, 157]], [[66, 81, 99]]])
+  assert(colors2D.every((pixel, i) => pixel.every((channel, j) => Math.abs(channel - activeColors[i][0][j]) < 12)), JSON.stringify(colors2D))
+  await page.screenshot({ path: output + '/response-stress-change.png' })
+  const closestElement = (mask, position) => mask.flatMap((included, i) => included ? [i] : [])
+    .sort((a, b) => {
+      const distance = i => Math.hypot(...centroid(i).map((axis, j) => axis - position[j]))
+      return distance(a) - distance(b)
+    })[0]
+  const cast2D = async index => {
+    const box = await differenceCanvas.boundingBox()
+    const [x, z] = centroid(index)
+    const scale = Math.min(302 / (maxX - minX), 221 / (maxZ - minZ))
+    await differenceCanvas.click({ position: { x: box.width * (.5 + (x - (minX + maxX) / 2) * scale / 320),
+      y: box.height * (.5 - (z - (minZ + maxZ) / 2) * scale / 235) } })
+  }
+  const pairedIndex = closestElement(differences.map(value => value !== null), [-8.5, 5.5])
+  await cast2D(pairedIndex)
+  const pickedOnDrawing = (await call('review_bench_response')).cell
+  assert.equal(pickedOnDrawing.index, pairedIndex)
+  assert.equal(pickedOnDrawing.upperMPa, upper.sigmaZMPa[pairedIndex])
+  assert.equal(pickedOnDrawing.middleMPa, middle.sigmaZMPa[pairedIndex])
+  assert.equal(pickedOnDrawing.deltaMPa, differences[pairedIndex])
+  const outlineStatus = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const view = viewerService.require()
+    const outline = view.entities.values.find(entity => entity.name === '断面选中单元')
+    return { showing: outline?.show ?? false, positions: outline?.polyline.positions?.getValue(view.clock.currentTime)?.length }
+  })
+  assert.deepEqual(await outlineStatus(), { showing: true, positions: 4 })
+  await responsePanel.getByTestId('bench-cell-reading').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: output + '/response-stress-cell.png' })
+  const possible = differences.flatMap((v, i) => {
+    const point = centroid(i)
+    return v !== null && point[0] > 8 && point[0] < 11 && point[1] > 6 && point[1] < 9 ? [{ index: i, point }] : []
+  })
+  const sceneCell = await page.evaluate(async choices => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { getActiveThreeBenchModel } = await import('/src/modules/rock/three-bench-resource.ts')
+    const { excavationSectionPoint } = await import('/src/platform/tasks/ExcavationSectionFrame.ts')
+    const { default: profile } = await import('/src/modules/face-sketch/tunnel-normal-sections.json?import')
+    const view = viewerService.require(), C = window.Cesium
+    const section = profile.sections.find(section => section.distanceM === 6)
+    const model = getActiveThreeBenchModel()
+    const rect = view.canvas.getBoundingClientRect()
+    for (const { index, point } of choices) {
+      const world = C.Matrix4.multiplyByPoint(model.modelMatrix, excavationSectionPoint(section, ...point), new C.Cartesian3())
+      const pixel = C.SceneTransforms.worldToWindowCoordinates(view.scene, world)
+      const x = rect.left + pixel.x, y = rect.top + pixel.y
+      if (document.elementFromPoint(x, y) !== view.canvas) continue
+      const id = view.scene.pick(pixel, 1, 1)?.id
+      if (typeof id === 'string' && id.startsWith('bench-response/ivb-arch/change/')) return { index, x, y }
+    }
+  }, possible)
+  assert(sceneCell, '断面应力面可见部位未找到可点选单元')
+  await page.mouse.click(sceneCell.x, sceneCell.y)
+  const pickedInScene = (await call('review_bench_response')).cell
+  assert.equal(pickedInScene?.index, sceneCell.index, JSON.stringify({ sceneCell, pickedInScene }))
+  assert.equal(pickedInScene.deltaMPa, differences[sceneCell.index])
+  await call('review_bench_response', { scheme: 'va-arch' })
+  const changedCell = (await call('review_bench_response')).cell
+  assert.equal(changedCell.index, sceneCell.index)
+  assert.equal(changedCell.middleMPa, calculated.schemes[1].stages[1].sigmaZMPa[sceneCell.index])
+  await call('review_bench_response', { scheme: 'ivb-arch' })
+  const excavatedIndex = closestElement(excavated, [0, 1.2])
+  await cast2D(excavatedIndex)
+  const removedCell = (await call('review_bench_response')).cell
+  assert.equal(removedCell.index, excavatedIndex)
+  assert.equal(removedCell.upperMPa, upper.sigmaZMPa[excavatedIndex])
+  assert.equal(removedCell.middleMPa, null)
+  assert.equal(removedCell.deltaMPa, null)
+  assert.equal(removedCell.shownInSection, true)
+  assert.equal((await outlineStatus()).showing, true)
+  await responsePanel.getByRole('button', { name: '中台阶开挖后', exact: true }).click()
+  const cellInVoid = (await call('review_bench_response')).cell
+  assert.equal(cellInVoid.index, excavatedIndex)
+  assert.equal(cellInVoid.shownInSection, false)
+  assert.equal((await outlineStatus()).showing, false)
+  await send('查看选中单元')
+  assert.match(await assistants.last().innerText(), /已挖除.*缺开挖后的配对值/)
+  await send('清除断面选点')
+  assert.equal(await responsePanel.getByTestId('bench-cell-reading').count(), 0)
+  assert.equal((await outlineStatus()).showing, false)
+  report.checks.cellPicking = { pickedOnDrawing, pickedInScene, changedCell, removedCell, cellInVoid, clearOutline: true }
+  await call('review_bench_response', { phase: 'upper-support', stressView: 'change' })
+  await responsePanel.getByRole('button', { name: '标出右拱脚', exact: true }).click()
+  await call('review_bench_response', { scheme: 'va-arch' })
+  const changedThickness = await call('review_bench_response')
+  assert.deepEqual(changedThickness.difference.rangeMPa, change.difference.rangeMPa)
+  assert.notEqual(changedThickness.difference.springlineMPa, change.difference.springlineMPa)
+  assert.equal(await rightFootLabel(), '右拱脚 Δσz +0.241 MPa')
+  await call('review_bench_response', { scheme: 'ivb-arch' })
+  await send('恢复施工步应力')
+  const restoredPhase = await call('review_bench_response')
+  assert.equal(restoredPhase.stressView, 'phase')
+  assert.equal(restoredPhase.phase, 'upper-support')
+  assert.equal(await rightFootLabel(), '右拱脚')
+  assert.deepEqual(await colors3D('ivb-arch'), [[], []])
+  assert((await scene()).camera.every((value, index) => Math.abs(value - comparisonCamera[index]) < 1e-7))
+  report.checks.stressChange = { ...change.difference, colors2D, colors3D: activeColors, restoresPhase: true, sameCamera: true,
+    matchesSpringlineLabels: true, alternateSpringlineMPa: changedThickness.difference.springlineMPa }
+  await responsePanel.getByRole('button', { name: '中台阶开挖后', exact: true }).click()
   const sameSectionCamera = (await scene()).camera
   await responsePanel.getByRole('combobox', { name: '拱部喷层厚度' }).selectOption('va-arch')
   const thinOrThick = await call('review_bench_response', { phase: 'middle-excavated' })
@@ -190,9 +467,34 @@ try {
   assert.equal((await call('review_bench_response')).stressVisible, false)
   await page.waitForTimeout(350)
   await page.screenshot({ path: output + '/response-partial-support.png' })
+  await call('review_bench_response', { stressVisible: true, point: 'springline' })
+  const orbitEntry = await scene()
+  const focusBeforeOrbit = await call('review_bench_response')
+  await responsePanel.getByRole('button', { name: '环绕断面', exact: true }).click()
+  const stopOrbit = responsePanel.getByRole('button', { name: '停止环绕', exact: true })
+  await stopOrbit.waitFor()
+  await page.waitForTimeout(2350)
+  const orbitMid = await scene()
+  assert.notDeepEqual(orbitMid.camera, orbitEntry.camera)
+  await page.screenshot({ path: output + '/response-orbit-springline.png' })
+  await page.keyboard.press('Escape')
+  await responsePanel.getByRole('button', { name: '恢复环绕前视角', exact: true }).waitFor()
+  const stopped = await scene()
+  await page.waitForTimeout(400)
+  assert((await scene()).camera.every((value, index) => Math.abs(value - stopped.camera[index]) < (index < 3 ? 1e-6 : 1e-12)))
+  await send('恢复环绕前视角')
+  assert.match(await assistants.last().innerText(), /已恢复环绕前的视角/)
+  assert((await scene()).camera.every((value, index) => Math.abs(value - orbitEntry.camera[index]) < 1e-6))
+  assert.deepEqual((await call('review_bench_response')).observation, focusBeforeOrbit.observation)
+  assert.equal((await call('review_bench_response')).pointFocus, 'springline')
+  const inFlight = call('review_bench_response', { orbit: 'start' })
+  await stopOrbit.waitFor()
   await send('复核原支护版本')
+  assert.match((await inFlight).error, /分步响应节点已切换/)
   assert.equal(await responsePanel.count(), 0)
   assert.match((await call('review_bench_response')).error, /先进入/)
+  report.checks.benchOrbit = { stoppedWithEscape: true, restoredCamera: true, sameReading: true,
+    point: 'springline', stopsOnStageExit: true }
   if (ablation) {
     await send('仅装配整段复盘。地质揭示后的开挖与支护变更复核。')
     await send('下一步')

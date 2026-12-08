@@ -11,22 +11,28 @@ import { captureTaskSupportNodes, getTaskSupportLayers, getTestSectionSupportMod
 import { captureSupportFocusStyle, tintSupportForFocus } from './SupportFocusStyle'
 import { suspendTaskVolumeDomain } from './TaskVolumeDomain'
 import { getFocusedTunnelSegment, getTunnelGlbSegment } from '@/utils/Common/DrawLine'
-import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
+import { createScreenSpaceEventHandler, modelControlPivotPickId } from '@/platform/input/ScreenSpaceEventRegistry'
 import { installReviewLabelLayout } from './ConstructionReviewLabelLayout'
 import { showReviewTunnelSection } from './TaskTunnelSection'
+import { taskManualControlsEnabled } from './taskManualControls'
 
 export function formatReviewReference(reference: ConstructionReviewReference) {
   const start = chainageService.format(reference.start)
   return reference.end === undefined ? start : `${start}–${chainageService.format(reference.end)}`
 }
 
-export function focusConstructionReview(viewer: C.Viewer, selection: ConstructionReviewSelection) {
+const initialReviewCamera = new WeakMap<C.Viewer, { key: string; restore: () => void }>()
+const reviewViewKey = (selection: ConstructionReviewSelection) =>
+  `${selection.taskId}/${selection.stepIndex}/${selection.workfaceView ?? ''}/${!!selection.supportDetailView}`
+
+export function focusConstructionReview(viewer: C.Viewer, selection: ConstructionReviewSelection, remember = true) {
   const { ids, view } = constructionReviews[selection.kind].steps[selection.stepIndex]!
   const anchor = selection.references[0]!.start
   const span = selection.references.find(reference => reference.end !== undefined)
   if (selection.workfaceView) focusReviewWorkface(viewer, ids, anchor, selection.workfaceView)
   else if (view === 'support' && span?.end !== undefined) focusSupportComparison(viewer, span.start, span.end, anchor, selection.supportDetailView)
   else focusTaskCamera(viewer, ids, anchor, view)
+  if (remember) initialReviewCamera.set(viewer, { key: reviewViewKey(selection), restore: captureReviewCamera(viewer) })
 }
 
 export function captureReviewCamera(viewer: C.Viewer) {
@@ -292,7 +298,7 @@ export function installConstructionReviewPresentation(
     const benchLabel = label('construction-review-bench', bench.boundingSphere.center, '三台阶开挖', cyan, -48, true)
     entityRoles.set(benchLabel, 'excavation')
   }
-  if (selection.kind === 'blast-handoff' && selection.stepIndex === 2) {
+  if (selection.kind === 'blast-handoff' && selection.stepIndex === 2 && taskManualControlsEnabled()) {
     const gap = reviewStationGap(references)
     const surveyPoints = references.map(reference => chainageService.positionAt(reference.start))
     if (gap !== undefined && surveyPoints.length === 2 && surveyPoints.every(point => !!point)) {
@@ -301,7 +307,7 @@ export function installConstructionReviewPresentation(
       surveyPoints.forEach((point, index) => line(`construction-review-station-tick-${index}`, [endpoints[index]!,
         C.Cartesian3.fromDegrees(point!.longitude, point!.latitude, point!.height + 1.3)], cyan, 2))
       label('construction-review-station-gap-label', C.Cartesian3.midpoint(endpoints[0]!, endpoints[1]!, new C.Cartesian3()),
-        `展示里程相差 ${gap} m`, cyan, -28)
+        `展示里程相差 ${gap} m`, cyan, -28, true)
     }
   }
   const setAnnotations = (visible: boolean) => {
@@ -357,7 +363,14 @@ export function installConstructionReviewPresentation(
     const restoreCamera = captureReviewCamera(viewer)
     let visible = false
     try {
-      focusConstructionReview(viewer, current)
+      const original = initialReviewCamera.get(viewer)
+      if (original?.key === reviewViewKey(current)) {
+        original.restore()
+        labelLayout.refresh()
+        visible = labelLayout.fitsViewport(marker, viewport)
+        if (visible) return 'visible'
+      }
+      focusConstructionReview(viewer, current, false)
       labelLayout.refresh()
       visible = labelLayout.fitsViewport(marker, viewport)
       return visible ? 'visible' : 'obscured'
@@ -388,14 +401,18 @@ export function installConstructionReviewPresentation(
       cancelPick = undefined
       const segmentIndex = getFocusedTunnelSegment()
       const shell = segmentIndex === null ? undefined : getTunnelGlbSegment(segmentIndex)
-      for (const pick of viewer.scene.drillPick(target, 4)) {
+      const finalHandoff = selection.kind === 'blast-handoff' && step.key === 'handoff'
+      for (const pick of viewer.scene.drillPick(target, finalHandoff ? 10 : 4)) {
         const role = entityRoles.get(pick.id) ?? modelRoles.get(pick.primitive)
         if (role) {
           onReferencePick(role)
           break
         }
         // The navigation pivot and a translucent tunnel shell can sit in front of a visible target.
-        if (pick.primitive instanceof C.PointPrimitive && pick.id === undefined) continue
+        if (pick.id === modelControlPivotPickId) continue
+        // Context labels and samples can overlay a model without owning its reference click.
+        if (finalHandoff && (pick.primitive instanceof C.Label || pick.primitive instanceof C.PointPrimitive ||
+          String(pick.id?.kind ?? '').startsWith('blast-steady-wind-'))) continue
         if (shell && pick.primitive === shell && (shell.color?.alpha ?? 1) < 1) continue
         break
       }
@@ -435,5 +452,5 @@ export function installConstructionReviewPresentation(
     viewer.scene.requestRender()
   }
   return { selectableRoles: new Set(referenceLabels.keys()), setAnnotations, setReferenceFocus, showSupportComponent, setSupportComponentFocus,
-    setReferenceLinksActive, ensureReferenceInView, setLabelAvoidance: labelLayout.setEnabled, dispose }
+    setReferenceLinksActive, ensureReferenceInView, setLabelAvoidance: labelLayout.setEnabled, labelLayout, dispose }
 }
