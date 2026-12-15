@@ -16,6 +16,8 @@ const geologyLayers = [
   [/横波速度|\bVs\b/i, 'rock.tsp-vs'],
   [/TSP.{0,8}异常/i, 'rock.tsp-anomaly'],
 ] as const
+export const isGeologySideSectionText = (text: string) => !/隧道(?:洞壁)?侧剖|洞壁.*剖切/.test(text) &&
+  /侧剖|纵剖|(?:侧面|纵向)剖切/.test(text)
 
 const airTime = /(\d+(?:\.\d+)?)\s*(秒|分钟|min(?:utes?)?|s(?:ec(?:onds?)?)?)(?![A-Za-z])/i
 const airFlow = /(?<!\d)(40|70)\s*(?:m3\s*\/\s*s|立方米\s*(?:\/|每)秒)/i
@@ -37,9 +39,21 @@ export function requestedReturnAirFrame(message: string) {
 export function resolveReviewFollowUp(message: string, active?: ConstructionReviewSelection): ReviewFollowUp | undefined {
   if (!active || active.assemblyOnly) return
   const text = message.normalize('NFKC').trim()
-  if (!/^(?:请|帮我)?\s*(?:看|查看|回看|比较|切|换|定位|剖切|打开|开启|关闭|恢复完整洞壁|恢复全段|恢复施工步应力|环绕|三维环绕|停止环绕|恢复环绕前|清除(?:断面)?选点|取消(?:断面)?选点|只读|仅查询|查一下|暂停|继续播放|播放)/.test(text) ||
-      /不执行|不切换|先别|暂不|不要|不用|无需|方案|如何|为什么|新工点|重建|整个隧道/.test(text)) return
   const stage = constructionReviews[active.kind].steps[active.stepIndex]?.key
+  if (stage === 'handoff') {
+    const hideRock = /^(?:先)?(?:隐藏|不要(?:显示)?)围岩(?:模型)?[。.]?$/.test(text)
+    const onlyTunnel = /^(?:请)?\s*(?:只看|只查看|只显示|单独查看)隧道(?:洞壁)?(?:侧剖|纵剖)[。.]?$/.test(text)
+    if (hideRock || onlyTunnel) {
+      return { name: 'review_blast_air', input: { mode: 'inspect', target: 'tunnel-section', section: 'tunnel-only', locate: onlyTunnel } }
+    }
+    if (/^(?:加上|显示|恢复显示)围岩(?:模型)?[。.]?$/.test(text)) {
+      return { name: 'review_blast_air', input: { mode: 'inspect', target: 'tunnel-section', section: 'open', locate: false } }
+    }
+  }
+  const geologySide = stage === 'reveal' && isGeologySideSectionText(text)
+  const shortSideRequest = geologySide && /^(?:TSP\s*)?(?:围岩)?(?:完整度|坚硬度)(?:模型)?(?:的)?(?:侧剖|纵剖)[呢吗？?]?$/.test(text)
+  const explicitAction = /^(?:请|帮我)?\s*(?:看|查看|回看|比较|切|换|定位|剖切|打开|开启|关闭|恢复完整洞壁|恢复全段|恢复施工步应力|环绕|三维环绕|慢速环绕|停止环绕|恢复环绕前|清除(?:断面)?选点|取消(?:断面)?选点|只读|仅查询|查一下|暂停|继续播放|播放)/.test(text)
+  if (!(explicitAction || shortSideRequest) || /不执行|不切换|先别|暂不|不要|不用|无需|方案|如何|为什么|新工点|重建|整个隧道/.test(text)) return
   const locations = findMainCenterlineMileageLabels(text)
   if (locations.length > 1) return
   const site = locations.length === 1 ? chainageService.toCanonicalChainage(locations[0]) : undefined
@@ -48,7 +62,14 @@ export function resolveReviewFollowUp(message: string, active?: ConstructionRevi
   const orbit = /恢复环绕前/.test(text) ? 'restore' : /停止环绕/.test(text) ? 'stop' : /环绕/.test(text) ? 'start' : undefined
   if (stage === 'reveal') {
     const layer = geologyLayers.find(([pattern]) => pattern.test(text))?.[1]
-    if (readOnly) return layer || /围岩|断面|里程|图层/.test(text) ? { name: 'review_geology_transect', input: {} } : undefined
+    if (readOnly) return layer || /围岩|断面|里程|图层/.test(text) || geologySide ? { name: 'review_geology_transect', input: {} } : undefined
+    if (orbit && (geologySide || orbit !== 'start')) {
+      return { name: 'review_geology_transect', input: orbit === 'start'
+        ? { layer, station: site, sideSection: 'open', orbit } : { orbit } }
+    }
+    if (geologySide) {
+      return { name: 'review_geology_transect', input: { layer, station: site, sideSection: /关闭|恢复/.test(text) ? 'restore' : 'open' } }
+    }
     const width = /(?<![+.\d])(\d+(?:\.\d+)?)\s*(?:米|m)(?![A-Za-z])/i.exec(text)
     const windowM = /恢复全段/.test(text) ? 0 : /断面附近|剖切/.test(text) ? (width ? Number(width[1]) : 6) : undefined
     if (layer || windowM !== undefined || (site !== undefined && /观察断面|里程|定位/.test(text))) {

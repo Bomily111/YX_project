@@ -96,21 +96,22 @@
         <div>{{ windLegendTitle }}
           <span v-if="windPlaybackStatus">{{ windPlaybackStatus }}</span>
         </div>
-        <div class="task-thermal-gradient" :style="{ background: windGradient }"></div>
-        <div class="task-thermal-scale"><span>0.03</span><span>0.53</span><span>1.03 m/s</span></div>
+        <div class="task-thermal-gradient" :style="{ background: velocityGradient }"></div>
+        <div class="task-thermal-scale"><span>{{ velocityScale.min }}</span><span>{{ velocityScale.midpoint }}</span><span>{{ velocityScale.max }} m/s</span></div>
       </div>
       <p v-else class="steady-wind-legend">
         <span></span>{{ windView?.focus === 'particles' ? '动态粒子 · 气流方向' : '稳态风场 · 通风版块' }}
       </p>
     </div>
-    <div v-if="!manual && stage === 'handoff' && thermal && fieldFocus !== 'wind'" class="task-thermal-key" data-testid="thermal-field-legend"
+    <div v-if="!manual && stage === 'handoff' && thermal && fieldFocus !== 'wind' && fieldFocus !== 'section'" class="task-thermal-key" data-testid="thermal-field-legend"
       :title="thermal.hint">
       <div>{{ thermal.label }} <span>{{ thermalPlaying ? '播放中 · ' : '' }}{{ thermal.seconds }} s</span></div>
       <div class="task-thermal-gradient" :style="{ background: thermalGradient }"></div>
       <div class="task-thermal-scale"><span>20</span><span>32.5</span><span>45 °C</span></div>
     </div>
     <p v-if="tunnelSection" data-testid="handoff-tunnel-section" class="air-note">
-      {{ tunnelSection.grade ? `设计围岩 ${tunnelSection.grade} 级 · ` : '' }}围岩与隧道侧剖
+      <template v-if="tunnelSection.rockVisible === false">隧道洞壁侧剖</template>
+      <template v-else>{{ tunnelSection.grade ? `设计围岩 ${tunnelSection.grade} 级 · ` : '' }}围岩与隧道侧剖</template>
     </p>
   </section>
 </template>
@@ -122,7 +123,7 @@ import { chainageService } from '@/platform/coordinates/ChainageService'
 import { viewerService } from '@/platform/viewer/ViewerService'
 import { returnAirCases, returnAirNames, returnAirPollutants, type ReturnAirCase, type ReturnAirChartView, type ReturnAirPollutant } from '@/modules/ventilation/return-air-data'
 import type { ReviewLabelLayout } from '@/platform/tasks/ConstructionReviewLabelLayout'
-import { temperatureColor, velocityColor } from '@/views/ventilation-module/cesiumVentilation'
+import { temperatureColor, velocityGradient, velocityScale } from '@/views/ventilation-module/cesiumVentilation'
 
 const props = defineProps<{ taskId: string; chainage: number; linksEnabled: boolean; stage: 'blast' | 'monitoring' | 'handoff'; manual: boolean; labelLayout?: ReviewLabelLayout }>()
 const emit = defineEmits<{ observed: [air: AirObservations] }>()
@@ -133,7 +134,7 @@ const pending = computed(() => review.value?.pending.value)
 const fieldFocus = computed(() => review.value?.fieldFocus.value)
 const thermalPlaying = computed(() => review.value?.thermalPlaying.value)
 const windView = computed(() => review.value?.air.value.wind && review.value.windPresentation())
-const windShown = computed(() => props.stage !== 'blast' && fieldFocus.value !== 'thermal' && !!windView.value)
+const windShown = computed(() => props.stage !== 'blast' && fieldFocus.value !== 'thermal' && fieldFocus.value !== 'section' && !!windView.value)
 const combinedWind = computed(() => fieldFocus.value === 'wind' && windView.value?.focus === 'overview')
 const windGradientVisible = computed(() => combinedWind.value || ['samples', 'vectors', 'streamlines'].some(mode => mode === windView.value?.focus))
 const windLegendTitle = computed(() => combinedWind.value ? 'CFD 采样点 · 矢量 · 流线'
@@ -155,8 +156,6 @@ const thermal = computed(() => {
 })
 const thermalGradient = `linear-gradient(90deg, ${[0, .299, .3, .6, .85, 1].map(t =>
   `${temperatureColor(293.15 + 25 * t).toCssColorString()} ${t * 100}%`).join(',')})`
-const windGradient = `linear-gradient(90deg, ${[0, .25, .5, .75, 1].map(t =>
-  velocityColor(.03 + t).toCssColorString()).join(',')})`
 const orbitLabel = computed(() => review.value?.orbit.state.value === 'running' ? '停止环绕'
   : review.value?.orbit.state.value === 'finished' ? '恢复环绕前视角' : '环绕当前重点')
 let orbitTarget: AirCameraTarget = 'reading'

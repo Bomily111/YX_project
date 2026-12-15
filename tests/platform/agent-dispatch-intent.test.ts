@@ -23,6 +23,18 @@ describe('agent dispatch intent gate', () => {
       name: 'review_geology_transect', input: { layer: 'rock.tsp-integrity', station: 2250, windowM: 12 },
     })
     expect(resolveReviewFollowUp('恢复全段显示', reveal)).toMatchObject({ input: { windowM: 0 } })
+    expect(resolveReviewFollowUp('完整度的侧剖呢', reveal)).toMatchObject({
+      name: 'review_geology_transect', input: { layer: 'rock.tsp-integrity', sideSection: 'open' },
+    })
+    expect(resolveReviewFollowUp('剖切 YK2+250 的围岩坚硬度，做纵向侧剖', reveal)).toMatchObject({
+      name: 'review_geology_transect', input: { layer: 'rock.tsp-hardness', station: 2250, sideSection: 'open' },
+    })
+    expect(resolveReviewFollowUp('关闭围岩侧剖', reveal)).toMatchObject({ input: { sideSection: 'restore' } })
+    expect(resolveReviewFollowUp('慢速环绕围岩完整度侧剖', reveal)).toMatchObject({
+      input: { layer: 'rock.tsp-integrity', sideSection: 'open', orbit: 'start' },
+    })
+    expect(resolveReviewFollowUp('恢复环绕前机位', reveal)).toMatchObject({ input: { orbit: 'restore' } })
+    expect(resolveReviewFollowUp('不要切换到完整度侧剖', reveal)).toBeUndefined()
     expect(resolveReviewFollowUp('环绕查看风筒出口', scoped('blast-handoff', 'ventilation'))).toMatchObject({
       name: 'review_blast_air', input: { mode: 'cooling', orbit: 'start', target: 'duct' },
     })
@@ -57,6 +69,9 @@ describe('agent dispatch intent gate', () => {
       name: 'review_mucking_dispatch', input: { locate: true, target: 'route' },
     })
     const handoff = scoped('blast-handoff', 'handoff')
+    expect(resolveReviewFollowUp('先不要围岩', handoff)).toMatchObject({ input: { section: 'tunnel-only', locate: false } })
+    expect(resolveReviewFollowUp('只看隧道侧剖', handoff)).toMatchObject({ input: { section: 'tunnel-only', locate: true } })
+    expect(resolveReviewFollowUp('加上围岩', handoff)).toMatchObject({ input: { section: 'open', locate: false } })
     expect(resolveReviewFollowUp('查看送风全段', handoff)).toMatchObject({ input: { mode: 'inspect', locate: true, target: 'supply-route' } })
     expect(resolveReviewFollowUp('查看稳态 CFD 风场', handoff)).toMatchObject({ input: { mode: 'wind-field', locate: true, target: 'wind-field' } })
     expect(resolveReviewFollowUp('查看风场流线', handoff)).toMatchObject({ input: { mode: 'wind-field', windFocus: 'streamlines', locate: true } })

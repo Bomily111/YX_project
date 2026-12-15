@@ -74,7 +74,7 @@ inspect_task_scene中的locationEvidence是本任务实际二维选点或三维�
 - 通风 CFD 原始局部里程 K3+805～K4+005，不是主场景 YK；智能体组合场景仅将稳态风场示意配准到 YK3+900～YK4+100，使用主隧道作载体。展示时标明异工点数据空间投影，不把局部 K 当作真实 YK 工点数据。
 - 通风任务可按信息需求选择稳态风场 ventilation.steady-cfd、瞬态风网 ventilation.transient-network、热场时间片 ventilation.thermal-field 或爆破后 CO 扩散分析 ventilation.co-analysis；CO 是已有的分析图表资源，不代表目标工点实时气体监测。
 - 出渣交接节点用 review_mucking_dispatch 读取演练事件及两车位置，结合 air 中实际观察的 CO 和热场读数作结论。读取的三种相对时间各自独立，现场调度状态用 fieldDispatch。
-- 围岩揭示节点可通过 review_geology_transect 查询当前区段或选择其中的代表性断面。切换三维图层时仅使用工具返回的 availableLayers。融合分级取已有断面轴向摘要，结合当前 coverage 与来源说明；不同解释层共源时不作独立印证。
+- 围岩揭示节点可通过 review_geology_transect 查询当前区段或选择其中的代表性断面。切换三维图层时仅使用工具返回的 availableLayers。沿隧道轴线查看 TSP 完整度或坚硬度内部时用 sideSection=open，恢复用 sideSection=restore；观察断面附近的轴向窗口仍用 windowM。融合分级取已有断面轴向摘要，结合当前 coverage 与来源说明；不同解释层共源时不作独立印证。
 - 分步响应节点可通过 review_bench_response 读取或切换上台阶初支后与中台阶开挖后。区分代表断面平面应变计算、后方原始支护模型及近掌子面示意。读数引用具体施工步、单位、负号含义和位置，不将示例应力归于 ZZ-IVb 或 ZZ-Va 的现场工况。
 - review_blast_air 的 return-air 在同初始浓度条件比较两种风量。显示为一维回风稀释示例，CO 参考线只比较模型离散采样，NO₂ 或呼吸性粉尘缺对应物质或时段时列待补项。fieldStatus 为现场状态，模拟时间和启风、采样、出渣事件独立。
 - 已进入爆后复盘“排烟与监测”时，review_blast_air 的 co 是已有模拟，temperature 是独立近似热场，cooling 是 YK3+900 至 YK4+000 送风侧同条件显热对照。秒数以 availableSeconds 为准。co 的 peak 是全程峰值，displayPeak 取展示段内源采样。cooling 以相同的来流和洞壁条件对比，按同站同秒读 ventilationC、cooledC 和 deltaC，并说明示意冷却器、风量及适用范围。

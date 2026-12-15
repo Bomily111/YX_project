@@ -24,9 +24,22 @@ export function installTaskVolumeDomain(viewer:C.Viewer){
  const update=()=>{
    clear();if(viewer.isDestroyed())return
    const domain=getTaskVolumeDomain();if(!domain)return
-   for(let i=0;i<8;i++)for(const bit of [1,2,4])if(!(i&bit))entities.push(viewer.entities.add({
-     show: visible, name:'体数据采样范围边框（非地质边界）',properties:{taskVolumeDomain:true},polyline:{positions:[domain.corners[i]!,domain.corners[i|bit]!],width:1.2,material:C.Color.fromCssColorString('#6bb9ca').withAlpha(.5)},
-   }))
+   const sideSection = taskVolumeCutDisplay.value.preset === 'geology-section'
+   const frameColor = C.Color.fromCssColorString('#6bb9ca').withAlpha(.5)
+   const cutColor = C.Color.fromCssColorString('#ffdc9a')
+   for (let index = 0; index < domain.corners.length; index++) {
+     for (const axisBit of [1, 2, 4]) {
+       if (index & axisBit) continue
+       // Corner order sets bit 4 on the x-max face, where the longitudinal cut removes the near side.
+       const cutEdge = sideSection && (index & 4) !== 0
+       entities.push(viewer.entities.add({
+         show: visible, name: cutEdge ? '纵向侧剖切面边线' : '体数据采样范围边框（非地质边界）',
+         properties: { taskVolumeDomain: true },
+         polyline: { positions: [domain.corners[index], domain.corners[index | axisBit]],
+           width: cutEdge ? 2.4 : 1.2, material: cutEdge ? cutColor : frameColor },
+       }))
+     }
+   }
    viewer.scene.requestRender()
  }
  update()

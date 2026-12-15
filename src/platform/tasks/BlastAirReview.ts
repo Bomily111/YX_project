@@ -107,10 +107,10 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   const sectionRange = { start: faceChainage - 200, end: faceChainage + 83 }
   // tunnel005's outer shell is centred about 0.55 m to the right of the YK line in this window.
   const shellLateralOffset = .55
-  const tunnelSection = shallowRef<{ start: number; end: number; grade?: string }>()
+  const tunnelSection = shallowRef<{ start: number; end: number; grade?: string; rockVisible?: false }>()
   let section: ReturnType<typeof showHandoffTunnelSection> | undefined
   let surroundingRock: ReturnType<typeof installBlastRockCutaway> | undefined
-  let wantsSection = true
+  let sectionView: 'combined' | 'tunnel-only' | 'closed' = 'combined'
   let cooling: ReturnType<typeof installCoolingStation> | undefined
   let thermalChart: ReturnType<typeof openBlastThermalChart> | undefined
   let thermalPoints: C.PointPrimitiveCollection | undefined
@@ -126,7 +126,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   let windRequest: AbortController | undefined
   let windLoading: Promise<void> | undefined
   let windFocus: WindFocusMode = 'overview'
-  const fieldFocus = shallowRef<'context' | 'wind' | 'thermal'>('context')
+  const fieldFocus = shallowRef<'context' | 'wind' | 'thermal' | 'section'>('context')
   let cloudStyle: { model: C.Model; original: C.CustomShader | undefined; applied: C.CustomShader } | undefined
   let fanAnnotation: C.Entity | undefined
   let returnSelection: ReturnAirSelection = { pollutant: 'co', caseId: 'baseline', seconds: 420, chainage: faceChainage - 257.5, chartView: 'time' }
@@ -150,20 +150,22 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     section = undefined
     surroundingRock?.setVisible(false)
     tunnelSection.value = undefined
+    restoreSectionFieldContext()
   }
 
-  function openTunnelSection() {
+  function openTunnelSection(showRock = true) {
     if (closed || stage !== 'handoff') throw Error('请先进入出渣交接，查看围岩与隧道侧剖')
-    if (section && hasTaskTunnelSection(viewer)) return tunnelSection.value!
-    const next = showHandoffTunnelSection(viewer, sectionRange, shellLateralOffset, clearTunnelSectionPresentation)
+    const current = hasTaskTunnelSection(viewer) ? section : undefined
+    const next = current ?? showHandoffTunnelSection(viewer, sectionRange, shellLateralOffset, clearTunnelSectionPresentation)
     try {
-      surroundingRock ??= installBlastRockCutaway(viewer, sectionRange, next.frame, shellLateralOffset)
-      surroundingRock.setVisible(true)
+      if (showRock) surroundingRock ??= installBlastRockCutaway(viewer, sectionRange, next.frame, shellLateralOffset)
+      surroundingRock?.setVisible(showRock)
       section = next
-      tunnelSection.value = { ...sectionRange, grade: getDesignRockGradeSegments().find(item => item.modelIndex === segment)?.grade }
+      tunnelSection.value = { ...sectionRange, grade: getDesignRockGradeSegments().find(item => item.modelIndex === segment)?.grade,
+        ...(showRock ? {} : { rockVisible: false }) }
       return tunnelSection.value
     } catch (error) {
-      next.dispose()
+      if (!current) next.dispose()
       throw error
     }
   }
@@ -208,11 +210,12 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     cooling?.setVisible(final || focus === 'temperature' || focus === 'cooling')
     thermalChart?.setVisible(tempVisible)
     thermalChart?.setReviewSlot(final ? 'temperature' : undefined)
-    const thermalVisible = (final || focus === 'temperature') && !localAirVisible && fieldFocus.value !== 'wind'
+    const thermalVisible = (final || focus === 'temperature') && !localAirVisible &&
+      fieldFocus.value !== 'wind' && fieldFocus.value !== 'section'
     if (thermalPoints) thermalPoints.show = thermalVisible
     comparison?.setVisible(final || focus === 'cooling', final ? !tempVisible && !localAirVisible : focus === 'cooling', final)
     returnAir?.setVisible(final || focus === 'return-air', final ? !coVisible : focus === 'return-air', final)
-    windField?.setPresentation(stage !== 'blast' && fieldFocus.value !== 'thermal', windFocus, fieldFocus.value === 'wind')
+    windField?.setPresentation(stage !== 'blast' && fieldFocus.value !== 'thermal' && fieldFocus.value !== 'section', windFocus, fieldFocus.value === 'wind')
     localAir?.setVisible(localAirVisible)
     observationState.value = { ...observations }
     labelLayout.schedule()
@@ -482,11 +485,13 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     }
     if (target === 'overview' || target === 'supply-route' || target === 'wind-field' || target === 'thermal-field' || target === 'tunnel-section') {
       if (target === 'wind-field' && !windField) throw Error('稳态 CFD 风场尚未就绪')
-      const wholeSection = target === 'tunnel-section'
+      const sectionTarget = target === 'tunnel-section'
+      const tunnelOnly = sectionTarget && tunnelSection.value?.rockVisible === false
+      const wholeSection = sectionTarget && !tunnelOnly
       const heat = target === 'thermal-field'
       const start = wholeSection ? sectionRange.start : target === 'wind-field' ? windField!.reading.displayRange.start
-        : faceChainage - (target === 'supply-route' || heat ? 108 : 46)
-      const end = wholeSection ? sectionRange.end : faceChainage + 1
+        : faceChainage - (target === 'supply-route' || heat ? 108 : tunnelOnly ? 96 : 46)
+      const end = wholeSection ? sectionRange.end : faceChainage + (tunnelOnly ? 13 : 1)
       const middle = (start + end) / 2
       const sides = wholeSection ? [-blastRockExtent.halfWidth, blastRockExtent.halfWidth] : [-6, 6]
       const heights = wholeSection ? [1.5 - blastRockExtent.below, 1.5 + blastRockExtent.above]
@@ -498,7 +503,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
           new C.Cartesian3(side * Math.cos(station.heading), -side * Math.sin(station.heading), height), new C.Cartesian3())))
       })
       const sphere = C.BoundingSphere.fromPoints(outline)
-      const headingOffset = heat ? .72 : target === 'overview' ? 1.27 : target === 'wind-field' ? 1.4 : 1.51
+      const headingOffset = heat ? .72 : target === 'overview' || tunnelOnly ? 1.27 : target === 'wind-field' ? 1.4 : 1.51
       return { sphere, outline, heading: chainageService.positionWithHeadingAt(middle)!.heading + headingOffset }
     }
     if (stage === 'handoff' && target === 'duct' && comparison && observations.cooling) return {
@@ -546,7 +551,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
       fanAnnotation = currentFanAnnotation
       if (fanAnnotation) labelLayout.track(fanAnnotation, true)
     }
-    const labels = focus === 'wind' ? /风筒出口|轴流风机|射流风机/ : /风筒出口|制冷站/
+    const labels = focus === 'section' ? /风筒出口|出渣车辆/ : focus === 'wind' ? /风筒出口|轴流风机|射流风机/ : /风筒出口|制冷站/
     layout?.setContextFilter(focus === 'context' ? undefined :
       entity => labels.test(entity.label?.text?.getValue(viewer.clock.currentTime) ?? ''))
     const model: C.Model | undefined = getBlastModel() ?? undefined
@@ -574,12 +579,18 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   function presentAirAtCameraTarget(target: AirCameraTarget) {
     if (target !== 'thermal-field') stopThermalPlayback()
     if (target !== 'wind-field') windFocus = 'overview'
-    fieldFocus.value = target === 'wind-field' ? 'wind' : target === 'thermal-field' || target === 'local-air-window' ? 'thermal' : 'context'
-    if (fieldFocus.value === 'wind' && stage === 'handoff' && temperaturePlot === 'local-air-window') {
+    const tunnelOnly = target === 'tunnel-section' && tunnelSection.value?.rockVisible === false
+    fieldFocus.value = tunnelOnly ? 'section' : target === 'wind-field' ? 'wind'
+      : target === 'thermal-field' || target === 'local-air-window' ? 'thermal' : 'context'
+    if ((fieldFocus.value === 'wind' || tunnelOnly) && stage === 'handoff' && temperaturePlot === 'local-air-window') {
       temperaturePlot = comparison ? 'cooling' : 'temperature'
     }
     applyFieldContext()
     publishPresentation()
+  }
+
+  function restoreSectionFieldContext() {
+    if (fieldFocus.value === 'section' && !closed) presentAirAtCameraTarget('overview')
   }
 
   function locate(target: AirCameraTarget = 'reading') {
@@ -606,11 +617,16 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     playThermal, stopThermalPlayback,
     fieldFocus: readonly(fieldFocus),
     tunnelSection: shallowReadonly(tunnelSection),
-    setTunnelSection(enabled: boolean) {
+    setTunnelSection(enabled: boolean, showRock = true) {
       if (closed || stage !== 'handoff') throw Error('请先进入出渣交接，查看围岩与隧道侧剖')
-      wantsSection = enabled
-      if (enabled) return openTunnelSection()
+      if (enabled) {
+        const visibleSection = openTunnelSection(showRock)
+        sectionView = showRock ? 'combined' : 'tunnel-only'
+        if (showRock) restoreSectionFieldContext()
+        return visibleSection
+      }
       closeTunnelSection()
+      sectionView = 'closed'
     },
     setLabelLayout(next?: ReviewLabelLayout) {
       if (layout === next) return
@@ -683,7 +699,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
         catch (error) { warnings.push(`${label}未就绪（${error instanceof Error ? error.message : String(error)}）`) }
       }
       const wind = use('稳态 CFD 风场', ensureWindField)
-      await use('围岩与隧道侧剖', async () => { if (wantsSection) openTunnelSection() })
+      await use('围岩与隧道侧剖', async () => { if (sectionView !== 'closed') openTunnelSection(sectionView === 'combined') })
       await use('出口热场', async () => { if (!observations.temperature) await applyTemperature(600) })
       await use('制冷对照', async () => { if (!observations.cooling) await applyComparison(240) })
       await use('回风 CO', async () => {

@@ -32,15 +32,22 @@ export function getFlowBoundingSphere():Cesium.BoundingSphere|undefined {
   return positions.length?Cesium.BoundingSphere.fromPoints(positions):undefined
 }
 
+// Fixed across the current CFD views so the same speed keeps its color when changing scope.
+export const velocityScale = { min: 0, midpoint: .7, max: 1.4 } as const
+const velocityStops = [
+  new Cesium.Color(.1, .2, .5),
+  Cesium.Color.CYAN, Cesium.Color.LIME, Cesium.Color.YELLOW, Cesium.Color.RED,
+]
+
 export function velocityColor(value: number, alpha = 1): Cesium.Color {
-  const t = Math.min(1, Math.max(0, (value - 0.03) / 1.0))
-  let r = 0; let g = 0; let b = 0
-  if (t < 0.25) { const s = t / 0.25; r = 0.1; g = 0.2 + s * 0.8; b = 0.5 + s * 0.5 }
-  else if (t < 0.5) { const s = (t - 0.25) / 0.25; r = 0; g = 1; b = 1 - s }
-  else if (t < 0.75) { const s = (t - 0.5) / 0.25; r = s; g = 1; b = 0 }
-  else { const s = (t - 0.75) / 0.25; r = 1; g = 1 - s; b = 0 }
-  return new Cesium.Color(r, g, b, alpha)
+  const position = Cesium.Math.clamp(value / velocityScale.max, 0, 1) * (velocityStops.length - 1)
+  const index = Math.min(Math.floor(position), velocityStops.length - 2)
+  const color = Cesium.Color.lerp(velocityStops[index], velocityStops[index + 1], position - index, new Cesium.Color())
+  color.alpha = alpha
+  return color
 }
+
+export const velocityGradient = `linear-gradient(90deg, ${velocityStops.map(stop => stop.toCssColorString()).join(', ')})`
 
 export function temperatureColor(value: number, alpha = 1): Cesium.Color {
   const t = Math.min(1, Math.max(0, (value - 293.15) / 25))
@@ -74,7 +81,7 @@ export function addVentilationStreamlines(streamlines: Cesium.PolylineCollection
     const positions = laneIds.map(i => mapper.point(i))
     const avgV = laneIds.reduce((sum, i) => sum + arrows.vel[i], 0) / laneIds.length
     const avgT = laneIds.reduce((sum, i) => sum + arrows.temp[i], 0) / laneIds.length
-    streamlines.add({ positions, width: 1.5,
+    streamlines.add({ positions, width: 1.5, id: { kind: 'cfd-streamline', speedMps: avgV, temperatureK: avgT },
       material: Cesium.Material.fromType('Color', { color: valueColor(mode, avgV, avgT, 0.75) }) })
     lanes.push({ positions, towardHigherChainage: laneIds.reduce((sum, i) => sum + arrows.vz[i], 0) >= 0 })
   }
@@ -201,8 +208,9 @@ export function buildSteadyLayers(
       Cesium.Cartesian3.multiplyByScalar(direction, Math.min(14, Math.max(3, velocity * 11)), new Cesium.Cartesian3()),
       new Cesium.Cartesian3(),
     )
-    const color = valueColor(mode, velocity, arrows.temp[i], 0.9)
-    lines.add({ positions: [start, end], width: 2, material: Cesium.Material.fromType('Color', { color }) })
+    const id = { kind: 'cfd-vector', speedMps: arrows.vel[i], temperatureK: arrows.temp[i] }
+    const color = valueColor(mode, id.speedMps, id.temperatureK, 0.9)
+    lines.add({ positions: [start, end], width: 2, id, material: Cesium.Material.fromType('Color', { color }) })
     heads.add({ position: end, color, pixelSize: 6, disableDepthTestDistance: Number.POSITIVE_INFINITY })
   }
   layers.arrows = lines
@@ -245,10 +253,21 @@ export function buildSteadyLayers(
   viewer.scene.requestRender()
 }
 
-export function recolorSteady(cells: CfdData, mode: ColorMode) {
-  if (!layers.points) return
-  for (let i = 0; i < layers.points.length; i++) {
-    layers.points.get(i).color = valueColor(mode, cells.vel[i], cells.temp[i], 0.72)
+export function recolorSteady(mode: ColorMode) {
+  const { points, arrows, arrowHeads, streamlines } = layers
+  for (let i = 0; points && i < points.length; i++) {
+    const point = points.get(i)
+    point.color = valueColor(mode, point.id.velocity, point.id.temperature, .72)
+  }
+  for (let i = 0; arrows && arrowHeads && i < arrows.length; i++) {
+    const vector = arrows.get(i)
+    const color = valueColor(mode, vector.id.speedMps, vector.id.temperatureK, .9)
+    vector.material.uniforms.color = color
+    arrowHeads.get(i).color = color
+  }
+  for (let i = 0; streamlines && i < streamlines.length; i++) {
+    const line = streamlines.get(i)
+    line.material.uniforms.color = valueColor(mode, line.id.speedMps, line.id.temperatureK, .75)
   }
 }
 

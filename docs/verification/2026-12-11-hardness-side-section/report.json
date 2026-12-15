@@ -1,0 +1,57 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "errors": [],
+  "checks": {},
+  "before": {
+    "layerKey": "tsp_hardness",
+    "dimensions": [
+      48.99999999999999,
+      97.99999999999999,
+      49
+    ],
+    "camera": [
+      -475181.2033930906,
+      5536280.674762648,
+      3126814.9947587885,
+      -0.31372014028070144,
+      -0.7655361224124433,
+      0.5617242373834136
+    ],
+    "mesh": 0,
+    "stationLabel": "YK2+250 观察断面",
+    "markerPoints": 5,
+    "sameBench": true,
+    "support": 5
+  },
+  "after": {
+    "layerKey": "tsp_hardness",
+    "dimensions": [
+      24.499999999999996,
+      97.99999999999999,
+      49
+    ],
+    "camera": [
+      -475181.2033930906,
+      5536280.674762648,
+      3126814.9947587885,
+      -0.31372014028070205,
+      -0.7655361224124432,
+      0.5617242373834136
+    ],
+    "mesh": 0,
+    "stationLabel": "YK2+250 观察断面",
+    "markerPoints": 5,
+    "sameBench": true,
+    "support": 5
+  },
+  "cut": {
+    "enabled": true,
+    "xmax": 0.5,
+    "ymin": 0.01
+  },
+  "legendText": "坚硬程度（Rc / MPa）\n极软岩\n≤ 5\n软岩\n(5, 15]\n较软岩\n(15, 30]\n硬岩\n(30, 60]\n极硬岩\n> 60\n源工点资料 · 示意重定位\n单位：MPa"
+}

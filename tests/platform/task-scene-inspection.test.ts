@@ -41,7 +41,7 @@ it('deduplicates recorded component bases and leaves unprovided spacing unknown'
  const s=status();s.lastCompletedStage!.assembledResourceIds=['support.test-section']
  const r=inspectTaskScene(s,registry,[{id:'support.test-section',status:'loaded',references:1}])
  expect(r.resources[0]?.sourceHints).toContainEqual({sourceStatus:'PARTIAL'})
- expect(r.resources[0]?.observation.displayStyles).toEqual([{targetId:'one',show:true,colorRgba:[1,0,0,1],colorBlendMode:C.ColorBlendMode.MIX,colorBlendAmount:.45}])
+ expect(r.resources[0]?.observation.displayStyles).toEqual([{targetId:'one',show:true,colorRgba:[1,0,0,1],colorBlendMode:C.ColorBlendMode.MIX,colorBlendAmount:.45,focusLens:null,ghostShell:null}])
  expect(r.resources[0]?.componentDisplay.find(c=>c.component==='steel_arch')).toMatchObject({totalNodes:2,sourceAssembly:{spacingM:[.8],baseStationCount:3,offsetRangeM:[-5.5,-3.9],sourceSegments:[19]}})
  expect(r.resources[0]?.componentDisplay.find(c=>c.component==='secondary_rebar_N3')?.sourceAssembly).toMatchObject({spacingM:[],baseStationCount:null,offsetRangeM:null})
 })

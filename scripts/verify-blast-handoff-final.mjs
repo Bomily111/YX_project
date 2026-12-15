@@ -207,6 +207,33 @@ try {
   assert.deepEqual(reopenedSection, defaultSection)
   assert.equal(await charts.filter({ visible: true }).count(), 2)
   await page.screenshot({ path: output + '/rock-and-tunnel-section.png' })
+  const sectionPose = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { camera } = viewerService.require()
+    return [camera.positionWC, camera.directionWC, camera.upWC].flatMap(value => [value.x, value.y, value.z])
+  })
+  const combinedPose = await sectionPose()
+  assert.match(await chat('先不要围岩'), /隧道洞壁侧剖。已隐藏围岩模型/)
+  assert.equal(await sectionLegend.innerText(), '隧道洞壁侧剖')
+  const tunnelOnly = await readSection()
+  assert(tunnelOnly.sameShell && tunnelOnly.sameRock && tunnelOnly.shellShown && !tunnelOnly.rockVisible)
+  assert.equal(tunnelOnly.localWindows, defaultSection.localWindows)
+  assert((await sectionPose()).every((value, index) => Math.abs(value - combinedPose[index]) < 1e-7))
+  assert.equal(await charts.filter({ visible: true }).count(), 2)
+  await page.screenshot({ path: output + '/tunnel-only-section.png' })
+  assert.match(await chat('加上围岩'), /围岩模型与隧道侧剖/)
+  assert.deepEqual(await readSection(), defaultSection)
+  assert((await sectionPose()).every((value, index) => Math.abs(value - combinedPose[index]) < 1e-7))
+  report.tunnelOnly = tunnelOnly
+  assert.match(await chat('只看隧道侧剖'), /隧道洞壁侧剖。已隐藏围岩模型/)
+  assert.notDeepEqual(await sectionPose(), combinedPose)
+  assert.equal(await windLegend.count(), 0)
+  assert.equal(await thermalLegend.count(), 0)
+  assert.equal(await charts.filter({ visible: true }).count(), 2)
+  await page.screenshot({ path: output + '/tunnel-only-focused.png' })
+  assert.match(await chat('查看围岩模型和隧道侧剖'), /围岩模型与隧道侧剖/)
+  assert.deepEqual(await readSection(), defaultSection)
+  assert(await windLegend.isVisible() && await thermalLegend.isVisible())
   const sideChange = await page.evaluate(async () => {
     const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
     const { scene, camera } = viewerService.require()
@@ -275,7 +302,7 @@ try {
   assert(await page.evaluate(() => window.windLayer.get(0).show))
   assert.equal(await charts.filter({ visible: true }).count(), 2)
   assert.match(await chat('查看风场流线'), /已突出通风版块流线.*源风向样点/)
-  assert.match(await windLegend.innerText(), /稳态流线 · 风速[\s\S]*1\.03 m\/s/)
+  assert.match(await windLegend.innerText(), /稳态流线 · 风速[\s\S]*1\.4 m\/s/)
   assert.equal(await thermalLegend.isVisible(), false)
   assert(await page.evaluate(() => {
     const lines = window.windLayer.get(2)
@@ -299,6 +326,25 @@ try {
   await markerMoved(await lineMarkerPosition())
   assert.match(await windLegend.innerText(), /播放中/)
   assert.match(await windLegend.innerText(), /CFD 采样点 · 矢量 · 流线/)
+  assert.match(await windLegend.innerText(), /\b0\s+0\.7\s+1\.4 m\/s/)
+  const windScale = await page.evaluate(async () => {
+    const { velocityColor, velocityScale } = await import('/src/views/ventilation-module/cesiumVentilation.ts')
+    const expected = (color, speed) => {
+      const modelColor = velocityColor(speed)
+      return color.red === modelColor.red && color.green === modelColor.green && color.blue === modelColor.blue
+    }
+    const rendered = [0, 1, 2].map(index => {
+      const layer = window.windLayer.get(index)
+      return Array.from({ length: layer.length }, (_, i) => layer.get(i))
+    })
+    return rendered.map(items => ({
+      max: Math.max(...items.map(item => item.id.speedMps)),
+      matches: items.every(item => expected(item.color ?? item.material.uniforms.color, item.id.speedMps)),
+      atUpperLimit: items.filter(item => item.id.speedMps >= velocityScale.max).length,
+    }))
+  })
+  assert(windScale.every(layer => layer.matches && layer.atUpperLimit === 0))
+  report.windScale = windScale
   const visibleWindLayers = () => page.evaluate(() => {
     const [points, vectors, lines, , markers] = [0, 1, 2, 3, 4].map(index => window.windLayer.get(index))
     return {

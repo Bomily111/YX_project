@@ -1,6 +1,5 @@
 /* eslint-disable */
 
-import dat from 'dat.gui';
 import { mat3, mat4, quat, vec3 } from 'gl-matrix';
 import * as Cesium from 'Cesium';
 import Previous from '../index.js';
@@ -60,18 +59,18 @@ function getImageDataURL(img) {
 //DOM
 
 //Shortcuts for element and style lookup
-if (!window.$) {
+if (typeof window !== 'undefined' && !window.$) {
   window.$ = function (v, o) {
     return (typeof o == 'object' ? o : document).getElementById(v);
   };
 }
-if (!window.$S) {
+if (typeof window !== 'undefined' && !window.$S) {
   window.$S = function (o) {
     o = $(o);
     if (o) return o.style;
   };
 }
-if (!window.toggle) {
+if (typeof window !== 'undefined' && !window.toggle) {
   window.toggle = function (v) {
     var d = $S(v).display;
     if (d == 'none' || !d) $S(v).display = 'block';
@@ -105,7 +104,7 @@ function removeChildren(element) {
 }
 
 //Browser specific animation frame request
-if (!window.requestAnimationFrame) {
+if (typeof window !== 'undefined' && !window.requestAnimationFrame) {
   window.requestAnimationFrame = (function () {
     return window.webkitRequestAnimationFrame || window.mozRequestAnimationFrame || window.oRequestAnimationFrame || window.msRequestAnimationFrame;
   })();

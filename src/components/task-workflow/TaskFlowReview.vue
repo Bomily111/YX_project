@@ -7,8 +7,8 @@
       <button data-testid="flow-review-context" :aria-pressed="taskFlowReview.mode==='context'" @click="change('context')">风场全段</button>
     </div>
     <small>重点半径约{{ taskFlowReview.radiusM.toFixed(1) }}m，关联{{ taskFlowReview.localSamples }}/{{ taskFlowReview.totalSamples }}个模拟采样点。局部取景不表示全场已评估。</small>
-    <p>风速 / m·s⁻¹</p><div class="scale" :style="{background:gradient}"></div>
-    <div class="ticks"><span>≤0.03</span><span>0.53</span><span>≥1.03</span></div>
+    <p>风速 / m·s⁻¹</p><div class="scale" :style="{background:velocityGradient}"></div>
+    <div class="ticks"><span>{{ velocityScale.min }}</span><span>{{ velocityScale.midpoint }}</span><span>{{ velocityScale.max }}</span></div>
     <small>颜色沿用模拟风速色标；仅降低不透明度。异工点数据为示意配准，未测真实遮挡，不作通风达标判断。</small>
     <button v-if="props.manualControls" data-testid="flow-review-evaluate" @click="evaluate">检查当前画面</button>
     <section v-if="evaluation" data-testid="flow-review-evaluation">
@@ -23,7 +23,7 @@
 <script setup lang="ts">
 import {ref,watch} from 'vue'
 import {taskFlowReview,type FlowReviewMode} from '@/platform/tasks/TaskFlowReview'
-import {velocityColor} from '@/views/ventilation-module/cesiumVentilation'
+import {velocityGradient,velocityScale} from '@/views/ventilation-module/cesiumVentilation'
 import {executeTool} from '@/ai-agent/ToolRegistry'
 import {recordTaskEvent} from '@/platform/telemetry/TaskAuditClient'
 import type {evaluateFlowReview,FlowScreenFeedback} from '@/platform/tasks/FlowReviewEvaluation'
@@ -48,7 +48,6 @@ async function adjust(){
     await recordTaskEvent({taskId:result.taskId,source:'panel',action:'adjust_task_flow_review',status:'completed',resultSummary:result})
   }catch(e){error.value=e instanceof Error?e.message:String(e)}
 }
-const gradient=`linear-gradient(to right,${Array.from({length:21},(_,i)=>velocityColor(.03+i/20).toCssColorString()).join(',')})`
 async function change(mode:FlowReviewMode){
   try{
     const result=await executeTool('set_task_flow_review',{mode}),value=JSON.parse(result)

@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "pageErrors": [],
+  "all": {
+    "points": true,
+    "arrows": true,
+    "streamlines": true
+  }
+}

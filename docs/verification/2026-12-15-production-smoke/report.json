@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "pageErrors": [],
+  "geology": {
+    "open": true,
+    "matchedLayerSwitch": true,
+    "restored": true
+  },
+  "handoff": {
+    "windScale": "CFD 采样点 · 矢量 · 流线\n已暂停\n0\n0.7\n1.4 m/s",
+    "tunnelOnly": true,
+    "combinedRestored": true
+  }
+}

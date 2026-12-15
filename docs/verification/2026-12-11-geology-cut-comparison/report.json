@@ -1,0 +1,56 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "errors": [],
+  "checks": {
+    "before": {
+      "layerKey": "tsp_integrity",
+      "dimensions": [
+        48.99999999999999,
+        97.99999999999999,
+        49
+      ],
+      "camera": [
+        -475174.5735179977,
+        5536134.41153231,
+        3126976.1318548587,
+        -0.2812238194436022,
+        0.17182027538778746,
+        -0.944135030778552
+      ],
+      "mesh": 0,
+      "stationLabel": "YK2+250 观察断面",
+      "markerPoints": 5,
+      "sameBench": true,
+      "support": 5
+    },
+    "after": {
+      "layerKey": "tsp_integrity",
+      "dimensions": [
+        48.99999999999999,
+        6,
+        49
+      ],
+      "camera": [
+        -475174.5735179977,
+        5536134.41153231,
+        3126976.1318548587,
+        -0.28122381944360175,
+        0.171820275387787,
+        -0.9441350307785521
+      ],
+      "mesh": 0,
+      "stationLabel": "YK2+250 观察断面",
+      "markerPoints": 5,
+      "sameBench": true,
+      "support": 5
+    },
+    "cut": {
+      "requestedLengthM": 6,
+      "renderedLengthM": 6
+    }
+  }
+}

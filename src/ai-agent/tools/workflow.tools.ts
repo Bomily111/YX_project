@@ -19,7 +19,7 @@ import { airCameraTargets, currentBlastAirReview } from '@/platform/tasks/BlastA
 import { currentMuckingReview } from '@/platform/tasks/MuckingReview'
 import { describeSteadyWind, windFocusModes } from '@/modules/ventilation/steady-wind-review'
 import { describeLocalAir } from '@/modules/ventilation/local-air-presentation'
-import { currentGeologyTransect } from '@/platform/tasks/GeologyTransect'
+import { currentGeologyTransect, supportsGeologySideSection } from '@/platform/tasks/GeologyTransect'
 import { currentBenchResponse } from '@/platform/tasks/BenchResponse'
 import { formatStressChange } from '@/modules/rock/bench-response-data'
 import { nextTick } from 'vue'
@@ -462,9 +462,11 @@ export const workflowTools: ToolRegistration[] = [
     tool: { name: 'review_geology_transect',
       description: '在围岩揭示与影响范围步骤读取分析区段、三台阶和初支位置及设计、融合分级、TSP 异常和 TEM 覆盖。station 为 YK 米数；layer 可选，限 availableLayers 返回的 id；locate 可定位当前观察断面。',
       input_schema: { type: 'object', properties: { station: { type: 'number' }, layer: { type: 'string' }, locate: { type: 'boolean' },
+        sideSection: { type: 'string', enum: ['open', 'restore'], description: '对 TSP 完整度或坚硬度沿轴线剖去近侧，并从斜上方取景。restore 恢复完整解释体并保留机位。' },
+        orbit: { type: 'string', enum: ['start', 'stop', 'restore'], description: '从切开的一侧缓慢观察纵向侧剖，可停止或恢复环绕前机位。' },
         windowM: { type: 'number', description: '断面附近的纵向显示宽度，2 至 30 m，0 恢复全段。' } } },
     },
-    executor: async input => {
+    executor: async (input, execution) => {
       const status = getTaskWorkflowController().getStatus()
       const review = status.status === 'completed' && status.taskId ? currentGeologyTransect(status.taskId) : undefined
       if (!review) throw Error('请先进入揭示与影响范围节点')
@@ -472,20 +474,40 @@ export const workflowTools: ToolRegistration[] = [
       if (input.windowM !== undefined && input.windowM !== 0 && (!Number.isFinite(input.windowM) || input.windowM < 2 || input.windowM > 30)) {
         throw Error('局部窗口长度须为 2–30 m，0 恢复全段')
       }
+      if (input.sideSection !== undefined && (!['open', 'restore'].includes(input.sideSection) || input.windowM !== undefined)) {
+        throw Error('纵向侧剖和断面窗口请分别调整')
+      }
+      if (input.sideSection === 'open' && !supportsGeologySideSection(input.layer ?? review.inspect().layer?.id)) {
+        throw Error('纵向侧剖适用于 TSP 完整度和坚硬度')
+      }
+      if (input.orbit !== undefined && (!['start', 'stop', 'restore'].includes(input.orbit) ||
+        input.windowM !== undefined || input.sideSection === 'restore')) throw Error('环绕动作仅适用于纵向侧剖')
       if (input.layer !== undefined) await review.showLayer(input.layer)
       if (currentGeologyTransect(review.taskId) !== review) throw Error('围岩观察步骤已切换')
       if (input.station !== undefined) review.select(input.station)
       if (input.windowM !== undefined) review.setWindow(input.windowM || undefined)
-      if (input.locate === true) review.locate()
+      if (input.sideSection === 'open' && (input.orbit !== 'start' || !review.inspect().sideSection)) review.openSideSection()
+      else if (input.sideSection === 'restore') review.closeSideSection()
+      else if (input.locate === true) review.locate()
+      const orbitBefore = review.orbit.state.value
+      const orbitCompleted = input.orbit === 'start' ? await review.orbitSideSection(execution?.signal) : undefined
+      if (input.orbit === 'stop') review.orbit.stop()
+      if (input.orbit === 'restore') review.orbit.restore()
+      if (currentGeologyTransect(review.taskId) !== review) throw Error('围岩观察步骤已切换')
       const reading = review.inspect()
       const face = reading.faces.find(face => face.station === reading.station)
-      const slice = reading.slice.renderedLengthM !== undefined ? `三维沿当前断面保留 ${reading.slice.renderedLengthM.toFixed(1)} m 的解释体。`
+      const slice = reading.sideSection ? `已沿隧道轴向侧剖，解释体横向范围由 ${reading.sideSection.fullWidthM.toFixed(1)} m 减至 ${reading.sideSection.widthM.toFixed(1)} m。`
+        : input.sideSection === 'restore' ? '已关闭纵向侧剖，保留当前机位。'
+        : reading.slice.renderedLengthM !== undefined ? `三维沿当前断面保留 ${reading.slice.renderedLengthM.toFixed(1)} m 的解释体。`
         : reading.slice.issue ? `${reading.slice.issue}。` : input.windowM === 0 ? '已恢复当前解释体的全段显示。' : ''
       const anomaly = reading.anomalies[0] ?? reading.nextAnomaly
       const anomalyNote = anomaly ? `TSP 示例的 ${anomaly.label} 位于 ${chainageService.format(anomaly.start)}–${chainageService.format(anomaly.end)}。${reading.nextAnomaly
         ? `距所选断面前方 ${+(anomaly.start - reading.station).toFixed(2)} m。` : '所选断面落在该示意区内。'}` : ''
       const summary = `${chainageService.format(reading.station)}${face ? ` 对应${face.label}` : ' 为当前观察断面'}。设计围岩 ${reading.designGrade ?? '缺资料'}，物探融合示例 ${reading.fusedGrade ?? '缺对应分级'}。${reading.layer ? `三维正显示${reading.layer.label}。` : ''}${reading.temCovered ? 'TEM 展示范围覆盖此站。' : '此站在 TEM 展示范围外。'}${anomalyNote}${slice}`
-      return JSON.stringify({ ok: true, taskId: status.taskId, ...reading, summary, availableLayers: review.layers })
+      const orbitNote = reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, '围岩纵向侧剖')
+      const sideAction = input.sideSection !== undefined || input.orbit !== undefined
+      return JSON.stringify({ ok: true, taskId: status.taskId, ...reading, orbit: review.orbit.state.value, summary,
+        reply: sideAction ? `${orbitNote}${reading.layer?.label ?? ''}。${slice}` : undefined, availableLayers: review.layers })
     },
   },
   {
@@ -521,7 +543,7 @@ export const workflowTools: ToolRegistration[] = [
         chartView: { type: 'string', enum: ['time', 'profile'] },
         locate: { type: 'boolean' }, target: { type: 'string', enum: [...airCameraTargets] },
         orbit: { type: 'string', enum: ['start', 'stop', 'restore'] },
-        section: { type: 'string', enum: ['open', 'restore'] },
+        section: { type: 'string', enum: ['open', 'tunnel-only', 'restore'], description: '联合侧剖、隐藏围岩仅保留洞壁侧剖、恢复完整洞壁。' },
         windFocus: { type: 'string', enum: [...windFocusModes] }, windMotion: { type: 'string', enum: ['play', 'pause'] },
         ductOutlet: { type: 'boolean', description: '局部风温窗口回到已配准的风筒出口' },
       }, required: ['mode'] },
@@ -576,10 +598,10 @@ export const workflowTools: ToolRegistration[] = [
           localAir: { ...statistics, visible: local.visible, selected: local.selected }, reply, summary: reply })
       }
       if (input.target === 'tunnel-section' || input.section !== undefined) {
-        if (step !== 'handoff' || input.mode !== 'inspect' || (input.section !== undefined && !['open', 'restore'].includes(input.section))) {
+        if (step !== 'handoff' || input.mode !== 'inspect' || (input.section !== undefined && !['open', 'tunnel-only', 'restore'].includes(input.section))) {
           throw Error('请在出渣交接节点开启或恢复隧道侧剖')
         }
-        if (input.section !== undefined) review.setTunnelSection(input.section === 'open')
+        if (input.section !== undefined) review.setTunnelSection(input.section !== 'restore', input.section !== 'tunnel-only')
         const section = review.tunnelSection.value
         if (section && input.orbit === undefined && input.locate === true) review.locate('tunnel-section')
         const orbitBefore = review.orbit.state.value
@@ -587,9 +609,13 @@ export const workflowTools: ToolRegistration[] = [
         if (input.orbit === 'stop') review.orbit.stop()
         if (input.orbit === 'restore') review.orbit.restore()
         if (currentBlastAirReview(review.taskId) !== review) throw Error('通风分析画面已切换')
-        const reply = (input.orbit && section ? reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, '围岩与隧道侧剖') : '') + (section
-          ? `已显示 ${chainageService.format(section.start)}–${chainageService.format(section.end)} 围岩模型与隧道侧剖。${section.grade ? `本段设计围岩为 ${section.grade} 级。` : ''}围岩外包为示意。`
-          : input.section === 'restore' ? '已恢复完整洞壁。' : '当前显示完整洞壁。')
+        const tunnelOnly = section?.rockVisible === false
+        const sectionLabel = tunnelOnly ? '隧道洞壁侧剖' : '围岩模型与隧道侧剖'
+        const details = tunnelOnly ? '已隐藏围岩模型。' : `${section?.grade ? `本段设计围岩为 ${section.grade} 级。` : ''}围岩外包为示意。`
+        const note = input.orbit && section ? reviewOrbitSummary(input.orbit, orbitBefore, orbitCompleted, sectionLabel) : ''
+        const reply = section
+          ? `${note}已显示 ${chainageService.format(section.start)}–${chainageService.format(section.end)} ${sectionLabel}。${details}`
+          : input.section === 'restore' ? '已恢复完整洞壁。' : '当前显示完整洞壁。'
         return JSON.stringify({ ok: true, taskId: review.taskId, section, reply, summary: reply })
       }
       const target = input.target ?? (input.mode === 'wind-field' ? 'wind-field' : undefined)

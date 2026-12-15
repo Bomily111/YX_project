@@ -1,7 +1,7 @@
 import * as C from 'cesium'
 import * as echarts from 'echarts'
 import type { CfdData } from '@/views/ventilation-module/cesiumVentilation'
-import { createCfdMapper, temperatureColor, velocityColor } from '@/views/ventilation-module/cesiumVentilation'
+import { createCfdMapper, temperatureColor, velocityColor, velocityScale } from '@/views/ventilation-module/cesiumVentilation'
 import { captureVentilationFrame } from '@/views/ventilation-module/spatialFrame'
 import { chainageService } from '@/platform/coordinates/ChainageService'
 import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
@@ -66,7 +66,7 @@ export function installLocalAirPresentation(viewer: C.Viewer, steady: CfdData, r
       axisLabel: { color: '#9fc1d2', fontSize: 10 }, axisLine: { lineStyle: { color: '#29475c' } } }
     chart.setOption({
       animation: false,
-      title: [{ text: '风速 0.03–1.03 m/s', left: '11%' }, { text: '温度 20–45 °C', left: '58%' }]
+      title: [{ text: `风速 ${velocityScale.min}–${velocityScale.max} m/s`, left: '11%' }, { text: '温度 20–45 °C', left: '58%' }]
         .map(item => ({ ...item, top: 8, padding: 0, textStyle: { color: '#c1dde9', fontSize: 11, fontWeight: 'normal' } })),
       grid,
       xAxis: grid.map((_, gridIndex) => ({ ...axis, gridIndex, min: -6, max: 6, interval: 3, name: '横向 m',

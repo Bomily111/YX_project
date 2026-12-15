@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1280,
+    "height": 820
+  },
+  "pageErrors": [],
+  "explicitTunnelOnlyAndRefit": true,
+  "charts": 2
+}

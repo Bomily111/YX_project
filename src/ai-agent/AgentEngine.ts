@@ -17,7 +17,7 @@ import {wantsAssemblyThenVisualReview,wantsOverviewThenDetail} from './AgentDisp
 import { tunnelSectionIntent } from '@/platform/tasks/TunnelSectionIntent'
 import {getTaskWorkflowController,hasTaskWorkflowController} from '@/platform/tasks/TaskWorkflowBridge'
 import { constructionReview, constructionReviews, geologySupportRelation, resolveConstructionReviewRequest, reviewSupportComponents } from '@/platform/tasks/ConstructionReview'
-import { requestedReturnAirFrame, resolveReviewFollowUp } from './ConstructionReviewFollowUp'
+import { isGeologySideSectionText, requestedReturnAirFrame, resolveReviewFollowUp } from './ConstructionReviewFollowUp'
 
 interface StreamCallbacks {
   onText: (delta: string) => void
@@ -269,31 +269,40 @@ export class AgentEngine {
             const observation = geology.startsWith('{') ? JSON.parse(geology) : undefined
             if (observation?.ok) {
               findings.push(observation.summary)
+              const wantsSideSection = userMessage.split(/[。；;\n]/).some(clause => isGeologySideSectionText(clause) &&
+                /围岩|TSP|完整度|完整性|坚硬度/i.test(clause) && !/不要|不用|无需|先别|暂不/.test(clause))
+              const defaultSideLayer = wantsSideSection && !/完整度|完整性|坚硬度/.test(userMessage)
               const layers = [
                 [/完整度|完整性/, 'rock.tsp-integrity', 'TSP 完整度窗口', observation.tspCovered],
                 [/坚硬度/, 'rock.tsp-hardness', 'TSP 坚硬度窗口', observation.tspCovered],
                 [/\bTEM\b/i, 'rock.tem-resistivity', 'TEM 视电阻率窗口', observation.temCovered],
               ] as const
-              const renderedLayers: string[] = []
+              const renderedWindows: string[] = []
+              const renderedSides: string[] = []
               const isCurrentReveal = () => !signal.aborted && constructionReview.value?.taskId === result.taskId && constructionReview.value.stepIndex === index
               for (const [requested, layer, label, covered] of layers) {
                 if (!isCurrentReveal()) break
-                if (!requested.test(userMessage)) continue
+                if (!requested.test(userMessage) && !(defaultSideLayer && layer === 'rock.tsp-integrity')) continue
                 if (!covered) {
                   findings.push(`当前观察断面超出${label.replace('窗口', '')}覆盖。`)
                   continue
                 }
-                const output = await runReviewTool('review_geology_transect', {
-                  layer, station: observation.station, windowM: 6, locate: renderedLayers.length === 0,
+                const sideSection = wantsSideSection && layer !== 'rock.tem-resistivity'
+                const displayLabel = sideSection ? label.replace('窗口', '纵向侧剖') : label
+                const output = await runReviewTool('review_geology_transect', { layer, station: observation.station,
+                  ...(sideSection ? { sideSection: 'open' } : { windowM: 6, locate: renderedWindows.length === 0 }),
                 })
                 const reading = output.startsWith('{') ? JSON.parse(output) : undefined
-                if (reading?.ok && reading.layer?.id === layer && reading.slice?.renderedLengthM > 0) {
-                  renderedLayers.push(reading.layer.label)
-                  await callbacks.onSceneObservation?.(label, signal)
-                } else findings.push(`${label}未能显示。${reading?.slice?.issue ?? reading?.reason ?? (reading ? '' : output)}`)
+                const rendered = sideSection ? reading?.sideSection?.widthM : reading?.slice?.renderedLengthM
+                if (reading?.ok && reading.layer?.id === layer && rendered > 0) {
+                  const peerLayers = sideSection ? renderedSides : renderedWindows
+                  peerLayers.push(reading.layer.label)
+                  await callbacks.onSceneObservation?.(displayLabel, signal)
+                } else findings.push(`${displayLabel}未能显示。${reading?.slice?.issue ?? reading?.reason ?? (reading ? '' : output)}`)
               }
               if (!isCurrentReveal()) break
-              if (renderedLayers.length) findings.push(`已在同一站位的 6 m 窗口对照${renderedLayers.join('、')}，并保留设计与融合等级的二维分段。`)
+              if (renderedSides.length) findings.push(`已在同一纵向侧剖下查看${renderedSides.join('、')}，保留设计与融合等级的二维分段。`)
+              if (renderedWindows.length) findings.push(`已在同一站位的 6 m 窗口对照${renderedWindows.join('、')}，并保留设计与融合等级的二维分段。`)
               if (/定位.{0,8}异常段|保留异常段参照/.test(userMessage)) {
                 const anomaly = observation.anomalies?.[0] ?? observation.nextAnomaly
                 if (anomaly) {

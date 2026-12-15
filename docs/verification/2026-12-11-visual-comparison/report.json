@@ -1,0 +1,826 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "type": "ZZ-IVb",
+      "length": 15,
+      "before": {
+        "id": "scene-1796962949088-6ngmn",
+        "ids": [
+          "rock.three-bench",
+          "support.test-section-zz-ivb"
+        ],
+        "support": {
+          "id": "support.test-section-zz-ivb",
+          "role": "task-root",
+          "module": "support",
+          "sourceHints": [
+            {
+              "note": "按1064米同型号记录布置已有构件；未确认间距的构件保留原单元布置，壳体接缝与工点适用性待核查。",
+              "placement": "rigid-template-centerline-normal",
+              "componentScope": "source-model-components",
+              "supportType": "ZZ-IVb",
+              "sourceStatus": "PARTIAL",
+              "sourceGeometryReused": true,
+              "originalGeometry": true,
+              "sourceReferenceChainage": 2244,
+              "taskReferenceChainage": 2244
+            }
+          ],
+          "sourceHintsTruncated": false,
+          "runtimeState": "loaded",
+          "references": 1,
+          "assetPaths": [
+            "/support-modeler/outputs/multi_support/ZZ-IVb_support_1m.glb",
+            "/support-modeler/outputs/centerline/real_YK1+098_YK2+162_support.metadata.json"
+          ],
+          "componentDisplay": [
+            {
+              "component": "primary_concrete",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "primary_mesh",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "steel_arch",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [
+                  1
+                ],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "system_anchor",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [
+                  1
+                ],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "secondary_lining",
+              "visibleNodes": 0,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            }
+          ],
+          "observation": {
+            "targetCount": 1,
+            "readyModelCount": 1,
+            "hiddenModelCount": 0,
+            "pendingModelCount": 0,
+            "unobservedTargetCount": 0,
+            "modelCoverage": "declared-targets-only",
+            "framing": {
+              "available": true,
+              "projected": 26,
+              "insideSafe": 26,
+              "behind": 0,
+              "safe": {
+                "left": 316,
+                "right": 1044,
+                "top": 76,
+                "bottom": 838
+              },
+              "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+              "occlusion": "not-measured"
+            },
+            "displayStyles": [
+              {
+                "targetId": "support.test-section-zz-ivb.0",
+                "show": true,
+                "colorRgba": null,
+                "colorBlendMode": 0,
+                "colorBlendAmount": 0.5,
+                "focusLens": null,
+                "ghostShell": null
+              }
+            ]
+          },
+          "evidenceStatus": "runtime-only-not-engineering-acceptance"
+        },
+        "camera": [
+          [
+            -475189.59708491905,
+            5536111.8699385775,
+            3127022.2547152718
+          ],
+          [
+            -0.014481888817623318,
+            0.3573802707096285,
+            -0.9338466774603777
+          ],
+          [
+            -0.0774423274513015,
+            0.9307383478895245,
+            0.35739168105428
+          ]
+        ],
+        "primitives": 10,
+        "matrices": [
+          [
+            -0.04214446023312385,
+            0.4911288563875297,
+            -0.8700668312808713,
+            0,
+            -0.07438828223370382,
+            0.866881003576301,
+            0.4929337776059418,
+            0,
+            0.9963384103496048,
+            0.08549720499538294,
+            -1.6301015716329842e-16,
+            0,
+            -475193.07950184203,
+            5536147.263124687,
+            3126922.556426498,
+            1
+          ]
+        ]
+      },
+      "after": {
+        "id": "scene-1796962949088-6ngmn",
+        "ids": [
+          "rock.three-bench",
+          "support.test-section-zz-ivb"
+        ],
+        "support": {
+          "id": "support.test-section-zz-ivb",
+          "role": "task-root",
+          "module": "support",
+          "sourceHints": [
+            {
+              "note": "按1064米同型号记录布置已有构件；未确认间距的构件保留原单元布置，壳体接缝与工点适用性待核查。",
+              "placement": "rigid-template-centerline-normal",
+              "componentScope": "source-model-components",
+              "supportType": "ZZ-IVb",
+              "sourceStatus": "PARTIAL",
+              "sourceGeometryReused": true,
+              "originalGeometry": true,
+              "sourceReferenceChainage": 2244,
+              "taskReferenceChainage": 2244
+            }
+          ],
+          "sourceHintsTruncated": false,
+          "runtimeState": "loaded",
+          "references": 1,
+          "assetPaths": [
+            "/support-modeler/outputs/multi_support/ZZ-IVb_support_1m.glb",
+            "/support-modeler/outputs/centerline/real_YK1+098_YK2+162_support.metadata.json"
+          ],
+          "componentDisplay": [
+            {
+              "component": "primary_concrete",
+              "visibleNodes": 0,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "primary_mesh",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "steel_arch",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [
+                  1
+                ],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "system_anchor",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [
+                  1
+                ],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "secondary_lining",
+              "visibleNodes": 0,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            }
+          ],
+          "observation": {
+            "targetCount": 1,
+            "readyModelCount": 1,
+            "hiddenModelCount": 0,
+            "pendingModelCount": 0,
+            "unobservedTargetCount": 0,
+            "modelCoverage": "declared-targets-only",
+            "framing": {
+              "available": true,
+              "projected": 26,
+              "insideSafe": 26,
+              "behind": 0,
+              "safe": {
+                "left": 316,
+                "right": 1044,
+                "top": 76,
+                "bottom": 838
+              },
+              "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+              "occlusion": "not-measured"
+            },
+            "displayStyles": [
+              {
+                "targetId": "support.test-section-zz-ivb.0",
+                "show": true,
+                "colorRgba": null,
+                "colorBlendMode": 0,
+                "colorBlendAmount": 0.5,
+                "focusLens": null,
+                "ghostShell": {
+                  "mode": "ghost-shell",
+                  "groups": [
+                    "primarySupportConcreteGroup"
+                  ],
+                  "geometry": "original-shell-nodes"
+                }
+              }
+            ]
+          },
+          "evidenceStatus": "runtime-only-not-engineering-acceptance"
+        },
+        "camera": [
+          [
+            -475189.59708491905,
+            5536111.8699385775,
+            3127022.2547152718
+          ],
+          [
+            -0.014481888817623318,
+            0.3573802707096285,
+            -0.9338466774603777
+          ],
+          [
+            -0.0774423274513015,
+            0.9307383478895245,
+            0.35739168105428
+          ]
+        ],
+        "primitives": 11,
+        "matrices": [
+          [
+            -0.04214446023312385,
+            0.4911288563875297,
+            -0.8700668312808713,
+            0,
+            -0.07438828223370382,
+            0.866881003576301,
+            0.4929337776059418,
+            0,
+            0.9963384103496048,
+            0.08549720499538294,
+            -1.6301015716329842e-16,
+            0,
+            -475193.07950184203,
+            5536147.263124687,
+            3126922.556426498,
+            1
+          ]
+        ]
+      },
+      "restored": {
+        "id": "scene-1796962949088-6ngmn",
+        "ids": [
+          "rock.three-bench",
+          "support.test-section-zz-ivb"
+        ],
+        "support": {
+          "id": "support.test-section-zz-ivb",
+          "role": "task-root",
+          "module": "support",
+          "sourceHints": [
+            {
+              "note": "按1064米同型号记录布置已有构件；未确认间距的构件保留原单元布置，壳体接缝与工点适用性待核查。",
+              "placement": "rigid-template-centerline-normal",
+              "componentScope": "source-model-components",
+              "supportType": "ZZ-IVb",
+              "sourceStatus": "PARTIAL",
+              "sourceGeometryReused": true,
+              "originalGeometry": true,
+              "sourceReferenceChainage": 2244,
+              "taskReferenceChainage": 2244
+            }
+          ],
+          "sourceHintsTruncated": false,
+          "runtimeState": "loaded",
+          "references": 1,
+          "assetPaths": [
+            "/support-modeler/outputs/multi_support/ZZ-IVb_support_1m.glb",
+            "/support-modeler/outputs/centerline/real_YK1+098_YK2+162_support.metadata.json"
+          ],
+          "componentDisplay": [
+            {
+              "component": "primary_concrete",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "primary_mesh",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "steel_arch",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [
+                  1
+                ],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "system_anchor",
+              "visibleNodes": 1,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [
+                  1
+                ],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            },
+            {
+              "component": "secondary_lining",
+              "visibleNodes": 0,
+              "totalNodes": 1,
+              "generatedGeometryAvailable": true,
+              "framing": {
+                "available": true,
+                "projected": 26,
+                "insideSafe": 26,
+                "behind": 0,
+                "safe": {
+                  "left": 316,
+                  "right": 1044,
+                  "top": 76,
+                  "bottom": 838
+                },
+                "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+                "occlusion": "not-measured"
+              },
+              "sourceAssembly": {
+                "scope": "recorded-source-example-not-design-or-measurement",
+                "spacingM": [],
+                "baseStationCount": 15,
+                "offsetRangeM": [
+                  -15.5,
+                  -1.5
+                ],
+                "sourceSegments": [
+                  20
+                ]
+              }
+            }
+          ],
+          "observation": {
+            "targetCount": 1,
+            "readyModelCount": 1,
+            "hiddenModelCount": 0,
+            "pendingModelCount": 0,
+            "unobservedTargetCount": 0,
+            "modelCoverage": "declared-targets-only",
+            "framing": {
+              "available": true,
+              "projected": 26,
+              "insideSafe": 26,
+              "behind": 0,
+              "safe": {
+                "left": 316,
+                "right": 1044,
+                "top": 76,
+                "bottom": 838
+              },
+              "measurement": "26-bounding-sphere-samples-not-visible-model-pixels",
+              "occlusion": "not-measured"
+            },
+            "displayStyles": [
+              {
+                "targetId": "support.test-section-zz-ivb.0",
+                "show": true,
+                "colorRgba": null,
+                "colorBlendMode": 0,
+                "colorBlendAmount": 0.5,
+                "focusLens": null,
+                "ghostShell": null
+              }
+            ]
+          },
+          "evidenceStatus": "runtime-only-not-engineering-acceptance"
+        },
+        "camera": [
+          [
+            -475189.59708491905,
+            5536111.8699385775,
+            3127022.2547152718
+          ],
+          [
+            -0.014481888817623184,
+            0.35738027070962847,
+            -0.9338466774603777
+          ],
+          [
+            -0.07744232745130084,
+            0.9307383478895245,
+            0.35739168105427993
+          ]
+        ],
+        "primitives": 10,
+        "matrices": [
+          [
+            -0.04214446023312385,
+            0.4911288563875297,
+            -0.8700668312808713,
+            0,
+            -0.07438828223370382,
+            0.866881003576301,
+            0.4929337776059418,
+            0,
+            0.9963384103496048,
+            0.08549720499538294,
+            -1.6301015716329842e-16,
+            0,
+            -475193.07950184203,
+            5536147.263124687,
+            3126922.556426498,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "errors": []
+}

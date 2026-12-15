@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "pageErrors": [],
+  "sameCamera": true,
+  "section": {
+    "start": 3800,
+    "end": 4083,
+    "grade": "IV"
+  }
+}

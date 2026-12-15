@@ -8,13 +8,23 @@ import { fusedAtlasXToDisplayStation, temDisplayRange } from '@/modules/rock/tem
 import { fitTaskCameraToViewport } from './TaskViewport'
 import { markTaskStationCamera } from './TaskCameraView'
 import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
-import { applyTaskVolumeWindow } from './TaskVolumeCut'
+import { applyTaskVolumeWindow, captureTaskVolumeCut, getTaskVolumeDomain, getTaskVolumeKey, setTaskVolumeCut } from './TaskVolumeCut'
+import { createTaskReviewOrbit } from './TaskReviewOrbit'
+
+const sideSectionLayers = new Set(['rock.tsp-hardness', 'rock.tsp-integrity'])
+export const supportsGeologySideSection = (id: string | undefined) => id !== undefined && sideSectionLayers.has(id)
 
 type Span = { start: number; end: number; label: string; color: string }
+type SideSection = {
+  domain: NonNullable<ReturnType<typeof getTaskVolumeDomain>>
+  widthM: number
+  restore: () => void
+}
 export type GeologyReviewView = {
   station: number
   layerId?: string
   windowM?: number
+  sideSection?: boolean
   anomaly?: { start: number; end: number; label: string }
 }
 const layerLabels = {
@@ -109,6 +119,8 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
   const renderedWindow = shallowRef<number>()
   const windowIssue = shallowRef('')
   let undoWindow: ReturnType<typeof applyTaskVolumeWindow> | undefined
+  const sideSection = shallowRef<SideSection>()
+  const orbit = createTaskReviewOrbit(viewer)
   let linksEnabled = true
   const accent = C.Color.fromCssColorString('#70e2e4')
   const marker = viewer.entities.add({ id: 'review-geology-station',
@@ -179,6 +191,7 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
   }, C.ScreenSpaceEventType.LEFT_CLICK)
   function locate() {
     if (!linksEnabled) throw Error('当前实验条件已关闭里程联动')
+    orbit.reset()
     const point = chainageService.positionWithHeadingAt(station.value)!
     const center = C.Cartesian3.fromDegrees(point.longitude, point.latitude, point.height + 2)
     const sphere = new C.BoundingSphere(center, 12)
@@ -189,6 +202,74 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
     fitTaskCameraToViewport(viewer, sphere)
     viewer.scene.requestRender()
   }
+  function closeSideSection() {
+    const cut = sideSection.value
+    if (!cut) return
+    orbit.reset()
+    if (!viewer.isDestroyed()) cut.restore()
+    sideSection.value = undefined
+    if (!viewer.isDestroyed()) viewer.scene.requestRender()
+  }
+  function openSideSection(reframe = true) {
+    const layer = activeReviewRockLayer.value
+    if (!supportsGeologySideSection(layer?.id) || getTaskVolumeKey() !== layer?.key) {
+      throw Error('纵向侧剖适用于已加载的 TSP 完整度和坚硬度')
+    }
+    if (!linksEnabled) throw Error('当前实验条件已关闭地质取景联动')
+    if (sideSection.value) {
+      if (reframe) frameSideSection(sideSection.value.domain)
+      viewer.scene.requestRender()
+      return
+    }
+    const previousWindow = windowM.value
+    let restore: (() => void) | undefined
+    try {
+      transect.setWindow(undefined)
+      const domain = getTaskVolumeDomain()
+      if (!domain) throw Error('当前 TSP 解释体无法取景')
+      restore = captureTaskVolumeCut()
+      setTaskVolumeCut(true, 'geology-section')
+      const cut = getTaskVolumeDomain()
+      if (!cut || cut.dimensionsM[0] >= domain.dimensionsM[0]) throw Error('当前 TSP 解释体没有可移除的近侧范围')
+      if (reframe) frameSideSection(domain)
+      sideSection.value = { domain, widthM: cut.dimensionsM[0], restore }
+    } catch (error) {
+      restore?.()
+      if (previousWindow !== undefined) transect.setWindow(previousWindow)
+      throw error
+    }
+    viewer.scene.requestRender()
+  }
+  function frameSideSection(domain: NonNullable<ReturnType<typeof getTaskVolumeDomain>>) {
+    orbit.reset()
+    const axis = (index: number) => C.Cartesian3.normalize(
+      C.Cartesian3.subtract(domain.corners[index], domain.corners[0], new C.Cartesian3()), new C.Cartesian3())
+    const up = axis(1)
+    const offset = C.Cartesian3.multiplyByScalar(axis(4), 2.1, new C.Cartesian3())
+    C.Cartesian3.add(offset, C.Cartesian3.multiplyByScalar(axis(2), 1.65, new C.Cartesian3()), offset)
+    C.Cartesian3.add(offset, C.Cartesian3.multiplyByScalar(up, 1.75, new C.Cartesian3()), offset)
+    C.Cartesian3.multiplyByScalar(offset, domain.sphere.radius, offset)
+    const direction = C.Cartesian3.normalize(C.Cartesian3.negate(offset, new C.Cartesian3()), new C.Cartesian3())
+    const { camera } = viewer
+    camera.cancelFlight()
+    camera.lookAtTransform(C.Matrix4.IDENTITY)
+    camera.setView({ destination: C.Cartesian3.add(domain.sphere.center, offset, new C.Cartesian3()),
+      orientation: { direction, up } })
+    markTaskStationCamera(viewer)
+    fitTaskCameraToViewport(viewer, domain.sphere, domain.corners)
+  }
+  function orbitSideSection(signal?: AbortSignal) {
+    if (!linksEnabled) throw Error('当前实验条件已关闭地质取景联动')
+    const domain = sideSection.value && getTaskVolumeDomain()
+    if (!domain) throw Error('请先打开 TSP 完整度或坚硬度的纵向侧剖')
+    const frame = C.Transforms.eastNorthUpToFixedFrame(domain.sphere.center)
+    const inverse = C.Matrix4.inverseTransformation(frame, new C.Matrix4())
+    const nearSide = C.Cartesian3.subtract(domain.corners[4], domain.corners[0], new C.Cartesian3())
+    const direction = C.Matrix4.multiplyByPointAsVector(inverse, nearSide, new C.Cartesian3())
+    // Center the existing 100-degree sweep on the cut face so both ends still observe from the open side.
+    const heading = Math.atan2(-direction.x, -direction.y)
+    return orbit.start(domain.sphere, heading, -.48, domain.sphere.radius * 3.3, signal)
+  }
   function inspect() {
     const at = station.value
     const anomalies = anomalySpans.filter(span => contains(span, at))
@@ -196,32 +277,50 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
       ? anomalySpans.filter(span => span.start > at).sort((a, b) => a.start - b.start)[0] : undefined
     const activeLayer = activeReviewRockLayer.value
     const layer = layers.find(layer => layer.id === activeLayer?.id)
+    const cut = sideSection.value
     return { station: at, range, faces, support, designGrade: labelAt(designSpans, at), fusedGrade: labelAt(fusedSpans, at),
       tspCovered: contains(tspCoverage, at), temCovered: contains(temCoverage, at),
       anomalies, nextAnomaly, tspCoverage, temCoverage,
       layer: layer && { ...layer, covered: layer.range ? contains(layer.range, at) : undefined, asset: activeLayer?.asset },
       slice: { requestedLengthM: windowM.value, renderedLengthM: renderedWindow.value, issue: windowIssue.value || undefined },
+      sideSection: cut && { fullWidthM: cut.domain.dimensionsM[0], widthM: cut.widthM },
       source: { design: designProfile.source.name, fused: fusedPath,
         tsp: '康定2号隧道2#斜井 X1DK2+937 源预报示意重定位', tem: '/data/geophysical_tem/metadata.json' },
     }
   }
   const transect = {
     taskId, station, rows, range, faces, layers, select, locate, inspect, checkedPosition,
+    openSideSection, closeSideSection, orbit, orbitSideSection,
     view(): GeologyReviewView {
       const reading = inspect()
       return { station: reading.station, layerId: reading.layer?.id,
-        windowM: reading.slice.requestedLengthM, anomaly: reading.anomalies[0] ?? reading.nextAnomaly }
+        windowM: reading.slice.requestedLengthM, sideSection: reading.sideSection ? true : undefined,
+        anomaly: reading.anomalies[0] ?? reading.nextAnomaly }
     },
     setLinks(enabled: boolean) {
       linksEnabled = enabled
       if (enabled) select(station.value)
     },
     async showLayer(id: string) {
-      await selectReviewRockLayer(id)
-      if (active === transect) refreshWindow()
+      const previous = activeReviewRockLayer.value?.id
+      try {
+        await selectReviewRockLayer(id)
+      } catch (error) {
+        if (active === transect && sideSection.value && getTaskVolumeDomain()?.dimensionsM[0] !== sideSection.value.widthM) {
+          closeSideSection()
+        }
+        throw error
+      }
+      if (active !== transect) return
+      const next = activeReviewRockLayer.value?.id
+      if (next !== previous && sideSection.value) {
+        closeSideSection()
+        if (supportsGeologySideSection(next)) openSideSection(false)
+      } else refreshWindow()
     },
     setWindow(lengthM?: number) {
       if (lengthM !== undefined && (!Number.isFinite(lengthM) || lengthM < 2 || lengthM > 30)) throw Error('局部窗口长度须为 2–30 m')
+      closeSideSection()
       windowM.value = lengthM
       refreshWindow()
       viewer.scene.requestRender()
@@ -229,6 +328,7 @@ export function installGeologyTransect(viewer: C.Viewer, taskId: string, anchor:
     dispose() {
       if (active === transect) active = undefined
       undoWindow?.restore()
+      closeSideSection()
       pick.destroy()
       if (!viewer.isDestroyed()) {
         viewer.entities.remove(marker)

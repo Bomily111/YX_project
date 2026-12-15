@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core'
 const base = new URL(process.env.BROWSER_APP_URL ?? 'http://127.0.0.1:5218')
 const ablation = process.env.ACCEPTANCE_TRANSECT_ABLATION === '1'
 const automaticOrbit = process.env.ACCEPTANCE_AUTOMATIC_ORBIT === '1'
+const automaticSide = process.env.ACCEPTANCE_SIDE_REVIEW === '1'
 const shortcut = process.env.ACCEPTANCE_REVIEW_SHORTCUT === '1'
 const viewport = { width: Number(process.env.ACCEPTANCE_VIEWPORT_WIDTH ?? 1440), height: Number(process.env.ACCEPTANCE_VIEWPORT_HEIGHT ?? 960) }
 if (ablation) base.searchParams.set('taskControls', 'manual')
@@ -142,6 +143,102 @@ try {
   const restoredVolume = await call('review_geology_transect', { layer: 'rock.tsp-anomaly' })
   assert(restoredVolume.ok)
 
+  await send('完整度的侧剖呢')
+  assert.match(await assistants.last().innerText(), /横向范围由 49\.0 m 减至 24\.5 m/)
+  const side = await call('review_geology_transect')
+  assert.equal(side.layer.id, 'rock.tsp-integrity')
+  assert.equal(side.station, restoredVolume.station)
+  assert.equal(side.taskId, restoredVolume.taskId)
+  const cutScene = await scene()
+  await panel.getByTestId('geology-side-section').waitFor()
+  const numCutEdges = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    return viewerService.require().entities.values.filter(entity => entity.name === '纵向侧剖切面边线').length
+  })
+  assert.equal(await numCutEdges(), 4)
+  await page.screenshot({ path: output + '/integrity-side-section.png' })
+  const sideOrbitEntry = await scene()
+  await page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { getTaskVolumeDomain } = await import('/src/platform/tasks/TaskVolumeCut.ts')
+    const C = window.Cesium
+    const { scene: renderScene, camera } = viewerService.require()
+    const { corners, sphere } = getTaskVolumeDomain()
+    const normal = C.Cartesian3.normalize(C.Cartesian3.subtract(corners[4], corners[0], new C.Cartesian3()), new C.Cartesian3())
+    const tracker = window.geologyOrbitTrack = { count: 0, min: Infinity, stop: undefined }
+    tracker.stop = renderScene.postRender.addEventListener(() => {
+      const offset = C.Cartesian3.subtract(camera.positionWC, sphere.center, new C.Cartesian3())
+      tracker.count++
+      tracker.min = Math.min(tracker.min, C.Cartesian3.dot(offset, normal))
+    })
+  })
+  await send('慢速环绕围岩完整度侧剖')
+  assert.equal((await call('review_geology_transect')).orbit, 'finished')
+  assert.notDeepEqual((await scene()).camera, sideOrbitEntry.camera)
+  const orbitTrack = await page.evaluate(() => {
+    const { count, min, stop } = window.geologyOrbitTrack
+    stop()
+    return { count, min }
+  })
+  assert(orbitTrack.count > 20 && orbitTrack.min > 0, JSON.stringify(orbitTrack))
+  await send('恢复环绕前机位')
+  assert((await scene()).camera.every((value, index) => Math.abs(value - sideOrbitEntry.camera[index]) < 1e-7))
+  const pendingOrbit = call('review_geology_transect', { orbit: 'start' })
+  await page.waitForFunction(async () => {
+    const { constructionReview } = await import('/src/platform/tasks/ConstructionReview.ts')
+    const { currentGeologyTransect } = await import('/src/platform/tasks/GeologyTransect.ts')
+    return currentGeologyTransect(constructionReview.value?.taskId)?.orbit.state.value === 'running'
+  })
+  await page.keyboard.press('Escape')
+  const stoppedOrbit = await pendingOrbit
+  assert.match(stoppedOrbit.reply, /本次环绕已停止/)
+  assert.equal(stoppedOrbit.orbit, 'finished')
+  assert.deepEqual(stoppedOrbit.sideSection, side.sideSection)
+  await send('恢复环绕前机位')
+  assert((await scene()).camera.every((value, index) => Math.abs(value - sideOrbitEntry.camera[index]) < 1e-7))
+  const unsupported = await call('review_geology_transect', { layer: 'rock.tem-resistivity', sideSection: 'open' })
+  assert.match(unsupported.error, /适用于 TSP/)
+  assert.equal((await scene()).layerKey, 'tsp_integrity')
+  await page.route('**/data/tsp_actual/hardness.json', route => route.fulfill({ status: 404 }))
+  const missingHardness = await call('review_geology_transect', { layer: 'rock.tsp-hardness' })
+  assert.match(missingHardness.error, /不可用/)
+  assert.equal((await scene()).layerKey, 'tsp_integrity')
+  assert.equal(await numCutEdges(), 4)
+  await page.unroute('**/data/tsp_actual/hardness.json')
+  await send('切换到围岩坚硬度')
+  const samePlane = await scene()
+  assert.equal(samePlane.layerKey, 'tsp_hardness')
+  assert.deepEqual(samePlane.dimensions, cutScene.dimensions)
+  assert(samePlane.camera.every((value, index) => Math.abs(value - cutScene.camera[index]) < 1e-7))
+  await page.screenshot({ path: output + '/hardness-matched-side-section.png' })
+  await send('切换到围岩完整度')
+  await send('关闭围岩侧剖')
+  await panel.getByTestId('geology-side-section').waitFor({ state: 'detached' })
+  assert.equal(await numCutEdges(), 0)
+  const uncutScene = await scene()
+  assert(Math.abs(uncutScene.dimensions[0] - side.sideSection.fullWidthM) < 1e-7)
+  assert.deepEqual(cutScene.dimensions.slice(1), uncutScene.dimensions.slice(1))
+  assert(cutScene.camera.every((value, index) => Math.abs(value - uncutScene.camera[index]) < 1e-7))
+  await page.screenshot({ path: output + '/integrity-side-section-restored.png' })
+  await send('围岩坚硬度模型侧剖')
+  assert.match(await assistants.last().innerText(), /TSP 坚硬度.*已沿隧道轴向侧剖/)
+  const hardness = await call('review_geology_transect', { station: 2250 })
+  assert(hardness.sideSection && hardness.layer.id === 'rock.tsp-hardness')
+  await send('查看爆后断面和开挖图')
+  assert.equal((await scene()).layerKey, null)
+  await send('回看揭示')
+  await panel.getByTestId('geology-side-section').waitFor()
+  const recalledSide = await call('review_geology_transect')
+  assert.equal(recalledSide.station, 2250)
+  assert.equal(recalledSide.layer.id, 'rock.tsp-hardness')
+  assert.deepEqual(recalledSide.sideSection, hardness.sideSection)
+  const local = await call('review_geology_transect', { windowM: 6 })
+  assert.equal(local.sideSection, undefined)
+  assert(Math.abs(local.slice.renderedLengthM - 6) < 1e-6)
+  await call('review_geology_transect', { layer: 'rock.tsp-anomaly', windowM: 0 })
+  report.checks.sideSection = { ...side.sideSection, fixedCameraOnRestore: true, matchedLayerSwitch: true,
+    recalled: recalledSide.sideSection, orbitTrack, interruptedByEscape: true, retainedOnLoadFailure: true }
+
   await page.route('**/data/tsp_actual/hardness.json', route => route.fulfill({ status: 404 }))
   const failed = await call('review_geology_transect', { layer: 'rock.tsp-hardness' })
   assert.match(failed.error, /不可用/)
@@ -172,7 +269,7 @@ try {
   report.checks.referenceContinuity = { station: recalled.station, layer: recalled.layer.id,
     windowM: recalled.slice.renderedLengthM, responseStation: previousAtResponse.station, anomaly: previousAtResponse.priorAnomaly }
   const calculated = JSON.parse(await readFile('public/data/rock/yk2250-bench-response.json', 'utf8'))
-  if (shortcut || automaticOrbit) {
+  if (shortcut || automaticOrbit || automaticSide) {
     await page.evaluate(async () => {
       const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
       const viewer = viewerService.require()
@@ -206,7 +303,9 @@ try {
       await assistants.last().waitFor({ timeout: 120000 })
       report.checks.exampleMessage = naturalLanguage
     } else {
-      await send(await page.evaluate(async () => (await import('/src/platform/tasks/ConstructionReview.ts')).geologyReviewRequest))
+      const request = await page.evaluate(async () => (await import('/src/platform/tasks/ConstructionReview.ts')).geologyReviewRequest)
+      await send(automaticSide ? request.replace('在同一观察窗口比较围岩等级、TSP 完整度、坚硬度和 TEM 视电阻率',
+        '在同一纵向侧剖比较 TSP 完整度和坚硬度，再查看 TEM 视电阻率') : request)
     }
   } else {
     await send('请做 YK2+244 地质揭示后的开挖与支护变更复核，比较施工步的拱脚应力和拱顶沉降。')
@@ -214,10 +313,13 @@ try {
   const responsePanel = page.getByTestId('bench-response')
   await responsePanel.waitFor()
   assert.match(await assistants.last().innerText(), /2\.79 增至 3\.03 mm/)
-  if (shortcut || automaticOrbit) {
+  if (shortcut || automaticOrbit || automaticSide) {
     const summary = await assistants.last().innerText()
     assert.match(summary, /复盘结论[\s\S]*监测确定是否调整/)
-    assert.match(summary, /同一站位的 6 m 窗口对照TSP 完整度、TSP 坚硬度、TEM 视电阻率/)
+    if (automaticSide) {
+      assert.match(summary, /同一纵向侧剖下查看TSP 完整度、TSP 坚硬度/)
+      assert.match(summary, /同一站位的 6 m 窗口对照TEM 视电阻率/)
+    } else assert.match(summary, /同一站位的 6 m 窗口对照TSP 完整度、TSP 坚硬度、TEM 视电阻率/)
     assert.match(summary, /拟变更模型显示额外的锁脚锚杆分组/)
     assert.match(summary, /TSP-A01.*距初支展示段末端向前 26\.25 m/)
     assert.match(summary, /已慢速环绕查看断面和分部初支/)
@@ -230,7 +332,9 @@ try {
     const observations = await page.evaluate(() => window.geologyObservations)
     assert.deepEqual(observations.map(({ label, stage }) => [label, stage]), [
       ['观察掌子面岩面', 'workface'], ['揭示与影响范围', 'reveal'],
-      ['TSP 完整度窗口', 'reveal'], ['TSP 坚硬度窗口', 'reveal'], ['TEM 视电阻率窗口', 'reveal'], ['TSP 异常段位置', 'reveal'],
+      [automaticSide ? 'TSP 完整度纵向侧剖' : 'TSP 完整度窗口', 'reveal'],
+      [automaticSide ? 'TSP 坚硬度纵向侧剖' : 'TSP 坚硬度窗口', 'reveal'],
+      ['TEM 视电阻率窗口', 'reveal'], ['TSP 异常段位置', 'reveal'],
       ['看爆后断面和开挖图', 'opening-profile'], ['复核原支护版本', 'baseline'], ['复核拟变更版本', 'candidate'],
       ['上台阶初支后', 'response'],
     ])
@@ -238,9 +342,9 @@ try {
     assert.deepEqual(observations.slice(2, 6).map(({ layer }) => layer), [
       'rock.tsp-integrity', 'rock.tsp-hardness', 'rock.tem-resistivity', 'rock.tsp-anomaly',
     ])
-    const sameWindow = observations.slice(2, 5)
-    assert(sameWindow.every(observation => observation.station === 'YK2+250 观察断面'))
-    assert(sameWindow.every(observation => observation.camera.every((value, index) => Math.abs(value - sameWindow[0].camera[index]) < 1e-6)))
+    assert(observations.slice(2, 5).every(observation => observation.station === 'YK2+250 观察断面'))
+    const sameView = observations.slice(2, automaticSide ? 4 : 5)
+    assert(sameView.every(observation => observation.camera.every((value, index) => Math.abs(value - sameView[0].camera[index]) < 1e-6)))
     assert.equal(observations[5].station, 'YK2+272.75 观察断面')
     const automatic = await call('review_bench_response')
     assert.equal(automatic.stressView, 'change')

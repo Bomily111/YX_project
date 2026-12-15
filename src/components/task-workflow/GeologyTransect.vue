@@ -40,7 +40,8 @@
     <p v-else-if="reading.nextAnomaly" class="source">前方 {{ +(reading.nextAnomaly.start - reading.station).toFixed(2) }} m 到 {{ reading.nextAnomaly.label }}</p>
     <p v-if="reading.layer?.covered === false">当前断面在 {{ reading.layer.label }} 的展示范围外。</p>
     <p v-else-if="reading.layer && !reading.layer.range">异常体网格为示意布置，断面覆盖尚待配准。</p>
-    <p v-if="reading.slice.renderedLengthM">三维窗口 {{ reading.slice.renderedLengthM.toFixed(1) }} m</p>
+    <p v-if="reading.sideSection" data-testid="geology-side-section">纵向侧剖 · 横向保留 {{ reading.sideSection.widthM.toFixed(1) }} m · 浅金边线标示切面</p>
+    <p v-else-if="reading.slice.renderedLengthM">三维窗口 {{ reading.slice.renderedLengthM.toFixed(1) }} m</p>
     <p v-else-if="reading.slice.issue" role="status">{{ reading.slice.issue }}</p>
     <p class="source">TSP、TEM 与融合分级为示意资料。融合分级采用断面多数等级，TSP 与 TEM 覆盖范围见里程条。</p>
   </section>
@@ -107,6 +108,7 @@ watch(() => props.selection.taskId, async (taskId, _, onCleanup) => {
       pending.value = true
       await current.showLayer(prior.layerId)
     }
+    if (!load.signal.aborted && prior?.sideSection && props.selection.referenceLinks !== false) current.openSideSection()
   } catch (issue) {
     if (!load.signal.aborted) error.value = issue instanceof Error ? issue.message : String(issue)
   } finally {

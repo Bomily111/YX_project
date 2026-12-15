@@ -35,10 +35,6 @@
           <section v-show="view === 'flow' || view === 'thermal'" class="cesium-section" :class="{ thermal: view === 'thermal' }">
             <div ref="cesiumHost" class="cesium-host"></div>
             <div v-if="view === 'flow'" class="flow-legend">
-              <span><i style="background:#1565c0"></i>低速 &lt;1 m/s</span>
-              <span><i style="background:#2e7d32"></i>中速 1–5 m/s</span>
-              <span><i style="background:#f9a825"></i>高速 5–10 m/s</span>
-              <span><i style="background:#e53935"></i>极速 &gt;10 m/s</span>
               <em>左键指向旋转 · 中键/右键平移 · 滚轮指向缩放 · Shift+左键平移</em>
             </div>
             <div v-if="view === 'flow'" class="vent-layer-panel"
@@ -99,8 +95,8 @@
             </div>
             <div class="colorbar" :class="{ temperature: view === 'thermal' || colorMode === 'temperature' }">
               <b>{{ view === 'thermal' || colorMode === 'temperature' ? '温度 K' : '风速 m/s' }}</b>
-              <div class="gradient"></div>
-              <div><span>{{ view === 'thermal' || colorMode === 'temperature' ? '293' : '0.03' }}</span><span>{{ view === 'thermal' || colorMode === 'temperature' ? '318' : '1.03' }}</span></div>
+              <div class="gradient" :style="{ background: view === 'thermal' || colorMode === 'temperature' ? undefined : velocityGradient }"></div>
+              <div><span>{{ view === 'thermal' || colorMode === 'temperature' ? 293 : velocityScale.min }}</span><span>{{ view === 'thermal' || colorMode === 'temperature' ? 318 : velocityScale.max }}</span></div>
             </div>
             <div v-if="loading3d" class="scene-loading">{{ loadingText }}</div>
             <div v-if="view === 'flow'" class="location-status">
@@ -228,7 +224,7 @@ import VentilationMileageSearch from './VentilationMileageSearch.vue'
 import { createVentilationViewer, flyToLocal, installModelControls, lookAtLocal, releaseVentilationViewer } from './scene'
 import { resourceManager } from '@/platform/resources/ResourceManager'
 import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
-import { getTunnelModel, buildSteadyLayers, layers, recolorSteady, setLayerVisible, setModelOpacity, setTunnelSectionView, updateThermalPoints, type CfdData, type ColorMode } from './cesiumVentilation'
+import { getTunnelModel, buildSteadyLayers, layers, recolorSteady, setLayerVisible, setModelOpacity, setTunnelSectionView, updateThermalPoints, velocityGradient, velocityScale, type CfdData, type ColorMode } from './cesiumVentilation'
 import {
   getVentilationCoData,
   getVentilationSteadyData,
@@ -455,7 +451,7 @@ function toggleCenterline() {
 }
 function toggleColorMode() {
   colorMode.value = colorMode.value === 'velocity' ? 'temperature' : 'velocity'
-  if (cfdCells.value) recolorSteady(cfdCells.value, colorMode.value)
+  recolorSteady(colorMode.value)
   viewer?.scene.requestRender()
 }
 function changeOpacity() { if (viewer) setModelOpacity(viewer, modelOpacity.value) }
