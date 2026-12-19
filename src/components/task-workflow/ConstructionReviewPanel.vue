@@ -1,6 +1,8 @@
 <template>
   <section class="review" :data-stage="step.key" data-testid="construction-review">
-    <h3>{{ review.title }}</h3>
+    <h3>{{ selection.kind === 'excavation-space' ? '开挖成型与初支施工空间' : review.title }}</h3>
+    <ScanSpaceReview v-if="scan" :review="scan" />
+    <template v-if="selection.kind !== 'excavation-space'">
     <dl v-if="!compactBlast" class="references" aria-label="展示里程">
       <div v-for="reference in selection.references" :key="reference.role" data-testid="construction-reference">
         <dt>{{ reference.label }}</dt>
@@ -136,6 +138,7 @@
       <button v-if="componentUnavailable" type="button" @click="selectReviewSupportComponent(selection)">清除对照</button>
     </p>
     <p v-if="!compactBlast" class="boundary"><a :href="review.sourceUrl" target="_blank" rel="noopener noreferrer">工序参考 · {{ review.source }}</a><br>{{ review.limit }}</p>
+    </template>
   </section>
 </template>
 
@@ -144,6 +147,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import BlastAirReview from './BlastAirReview.vue'
 import BenchResponse from './BenchResponse.vue'
 import GeologyTransect from './GeologyTransect.vue'
+import ScanSpaceReview from './ScanSpaceReview.vue'
+import { installScanSpaceReview } from '@/platform/tasks/ScanSpaceReview'
 import { blastHandoffEvents, constructionReviews, geologySupportRelation, reviewStationGap, reviewSupportComponents, selectReviewSupportComponent, toggleReviewSupportDetailView, type ConstructionReviewSelection, type ReviewReferenceRole, type ReviewSupportComponent, type ReviewSupportVersion } from '@/platform/tasks/ConstructionReview'
 import { captureReviewCamera, formatReviewReference, installConstructionReviewPresentation } from '@/platform/tasks/ConstructionReviewScene'
 import { viewerService } from '@/platform/viewer/ViewerService'
@@ -178,6 +183,7 @@ const selectableRoles = shallowRef<ReadonlySet<ReviewReferenceRole>>(new Set())
 const selectedRole = ref<ReviewReferenceRole | null>(null)
 const tunnelStore = useTunnelStore()
 const dispatch = shallowRef<ReturnType<typeof installMuckingReview>>()
+const scan = shallowRef<ReturnType<typeof installScanSpaceReview>>()
 const demoCycle = computed(() => dispatch.value?.cycle.value)
 const demoMessage = computed(() => dispatch.value?.message.value)
 const airText = computed(() => airObservationText(dispatch.value?.air.value ?? props.selection.airObservations))
@@ -269,6 +275,12 @@ watch([() => props.selection.taskId, () => props.selection.stepIndex, () => prop
   }
   const viewer = viewerService.current
   if (!viewer || viewer.isDestroyed()) return
+  if (props.selection.kind === 'excavation-space') {
+    const current = installScanSpaceReview(viewer, task, review.value.steps[step]!.ids, props.selection.references[0]!.start)
+    scan.value = current
+    onCleanup(() => { current.dispose(); scan.value = undefined })
+    return
+  }
   const installed = installConstructionReviewPresentation(viewer, props.selection, toggleReference)
   presentation = installed
   labelLayout.value = installed.labelLayout

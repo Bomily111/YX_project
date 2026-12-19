@@ -89,17 +89,23 @@ export function installCoolingComparison(viewer: C.Viewer, raw: unknown, face: n
     }, C.ScreenSpaceEventType.LEFT_CLICK)
     return {
       dispose,
-      setVisible(geometry: boolean, plot: boolean, final: boolean) {
-        points.show = geometry
-        for (const label of labels) label.show = geometry && !final
+      setVisible(geometry: boolean, plot: boolean, final: boolean, options: { samples?: boolean; emphasize?: boolean } = {}) {
+        points.show = geometry && options.samples !== false
+        for (const label of labels) label.show = points.show && (!final || !!options.emphasize)
         for (const rail of rails) rail.forEach((marker, index) => {
-          marker.pixelSize = index === activeSample ? (final ? 7 : 14) : (final ? 2 : 7)
-          marker.outlineWidth = index === activeSample ? (final ? 1.3 : 3) : (final ? 0 : 1.5)
+          marker.pixelSize = index === activeSample ? (options.emphasize ? 12 : final ? 7 : 14) : (final ? 2 : 7)
+          marker.outlineWidth = index === activeSample ? (options.emphasize ? 2 : final ? 1.3 : 3) : (final ? 0 : 1.5)
           marker.color = marker.color.withAlpha(final && index !== activeSample ? .30 : 1)
         })
         duct!.setVisible(geometry, coilOn)
         chart!.setVisible(plot)
         chart!.setReviewSlot(final ? 'temperature' : undefined)
+      },
+      profileAt(seconds: number) {
+        const frame = source.frames.find(frame => frame.seconds === seconds)
+        if (!frame) throw Error('请选择已有的制冷对照时刻')
+        return source.sampleSites.map((chainage, index) => ({ chainage, ventilationC: frame.ventilationC[index],
+          cooledC: frame.cooledC[index], deltaC: frame.ventilationC[index] - frame.cooledC[index] }))
       },
       apply(seconds: number, chainage = source.sampleSites.at(-1)!) {
         const frame = source.frames.find(frame => frame.seconds === seconds)

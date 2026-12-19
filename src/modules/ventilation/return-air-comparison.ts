@@ -82,6 +82,7 @@ export function installReturnAirComparison(viewer: C.Viewer, raw: unknown, face:
     }, C.ScreenSpaceEventType.LEFT_CLICK)
     return {
       dispose, seconds: source.seconds, sites: source.sites,
+      setRouteReference: chart.setRouteReference,
       setVisible(geometry: boolean, plot: boolean, final: boolean) {
         points.show = geometry
         mark!.show = geometry

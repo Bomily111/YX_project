@@ -83,7 +83,7 @@ export function installSteadyWindReview(viewer: C.Viewer, data: Awaited<ReturnTy
       const velocity = cells.vel[index]
       const color = velocityColor(velocity, .72)
       points.add({ position: cellMapper.point(index), pixelSize: 4, color,
-        id: { kind: 'blast-steady-wind-sample', sourceChainage: cells.z[index], speedMps: velocity } })
+        id: { kind: 'blast-steady-wind-sample', sourceIndex: index, sourceChainage: cells.z[index], speedMps: velocity } })
     }
     for (const index of vectorIndices) {
       const start = arrowMapper.point(index)
@@ -126,6 +126,7 @@ export function installSteadyWindReview(viewer: C.Viewer, data: Awaited<ReturnTy
 
   let focus: WindFocusMode | undefined
   let combinedPoints = false
+  let selectedSamples: ReadonlySet<number> | undefined
   let movingEnabled = true
   let elapsed = 0
   let lineElapsed = 0
@@ -145,6 +146,16 @@ export function installSteadyWindReview(viewer: C.Viewer, data: Awaited<ReturnTy
     }
   }
   positionParticles()
+  function styleSamples() {
+    for (let i = 0; i < points.length; i++) {
+      const point = points.get(i)
+      const selected = selectedSamples?.has(cellIndices[i])
+      point.pixelSize = selected ? 6 : combinedPoints ? 3 : 4
+      point.color = point.color.withAlpha(selected ? .9 : selectedSamples ? .22 : combinedPoints ? .45 : .72)
+      point.outlineWidth = selected ? 1 : 0
+      point.outlineColor = C.Color.fromCssColorString('#ffe3a9')
+    }
+  }
   const stopAnimation = viewer.scene.preUpdate.addEventListener(() => {
     const moveParticles = movingEnabled && particles.show && moving.length > 0
     const moveLines = lineMotion === 'playing' && lineMarkers.show
@@ -169,6 +180,11 @@ export function installSteadyWindReview(viewer: C.Viewer, data: Awaited<ReturnTy
   })
   return {
     reading,
+    setSampleSelection(indices?: ReadonlySet<number>) {
+      selectedSamples = indices
+      styleSamples()
+      viewer.scene.requestRender()
+    },
     get presentation() { return { focus: focus ?? 'overview', animated: movingEnabled && moving.length > 0,
       streamlinePlayback: lineMotion } },
     setAnimation(enabled: boolean) {
@@ -196,11 +212,7 @@ export function installSteadyWindReview(viewer: C.Viewer, data: Awaited<ReturnTy
       particles.show = mode === 'particles' || (mode === 'overview' && !lineMarkers.show)
       if (combinedPoints !== combined) {
         combinedPoints = combined
-        for (let i = 0; i < points.length; i++) {
-          const point = points.get(i)
-          point.pixelSize = combined ? 3 : 4
-          point.color = point.color.withAlpha(combined ? .45 : .72)
-        }
+        styleSamples()
       }
       for (let i = 0; i < vectors.length; i++) {
         vectors.get(i).show = combined || mode === 'vectors' || (mode === 'overview' && referenceVectors.has(vectorIndices[i]))

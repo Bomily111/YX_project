@@ -295,9 +295,9 @@ try {
     })
     if (shortcut) {
       await page.getByRole('button', { name: '清空对话', exact: true }).click()
-      const preset = page.getByTestId('review-preset-geology-change')
-      assert.match(await preset.innerText(), /围岩揭示与初支调整[\s\S]*YK2\+244/)
-      await preset.click()
+      const preset = page.getByTestId('review-preset-excavation-space')
+      assert.match(await preset.innerText(), /开挖成型与初支施工空间[\s\S]*YK2\+244/)
+      await send(await page.evaluate(async () => (await import('/src/platform/tasks/ConstructionReview.ts')).geologyReviewRequest))
       const naturalLanguage = await page.locator('.agent-messages .msg-row.user').innerText()
       assert.match(naturalLanguage, /在 YK2\+244 做地质揭示后的开挖与支护变更复核.*应力变化图/)
       await assistants.last().waitFor({ timeout: 120000 })

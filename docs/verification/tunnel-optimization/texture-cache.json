@@ -1,0 +1,25 @@
+{
+  "models": [
+    {
+      "index": 0,
+      "geometryBytes": 23759504,
+      "textureBytes": 89478485
+    },
+    {
+      "index": 1,
+      "geometryBytes": 18963704,
+      "textureBytes": 89478485
+    },
+    {
+      "index": 2,
+      "geometryBytes": 23436376,
+      "textureBytes": 89478485
+    }
+  ],
+  "textures": [
+    [
+      "texture:http://127.0.0.1:5218/data/tunnel/optimized/concrete-4k.jpg-sampler-10497-10497-9987-9729-context-5c604296-f6c8-4106-96ab-23ff710c60e8",
+      89478485
+    ]
+  ]
+}

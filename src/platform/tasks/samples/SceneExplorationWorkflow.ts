@@ -124,6 +124,10 @@ export function sceneStageTask(task: TaskContext, resource: SceneResource, reque
 function compatibleAssembly(ids: readonly string[]): boolean {
   const uniqueIds = new Set(ids)
   if (uniqueIds.size !== ids.length) return false
+  // Only the installed unit templates with a matching scan-space inspection are admitted here.
+  if (uniqueIds.has('blast.effect') && uniqueIds.has('rock.design-grade') &&
+      ids.every(id => ['rock.design-grade', 'blast.effect', 'blast.design-data', 'support.test-section-zz-ivb', 'support.test-section'].includes(id)) &&
+      ids.filter(isTestSupportId).length <= 1) return true
   if (ids.some(isThreeBenchResourceId) && (ids.includes('rock.tsp-integrity') || ids.includes('blast.design-data'))) {
     return ids.filter(isTestSupportId).length <= 1 &&
       ids.filter(id => id === 'rock.tsp-integrity' || id === 'rock.reveal-interpretation').length <= 1 &&

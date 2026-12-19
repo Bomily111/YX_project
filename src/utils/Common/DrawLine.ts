@@ -13,14 +13,13 @@ let tunnelGlbViewer: any = null;
 let tunnelGlbGeneration = 0;
 let windTunnelGlbPrimitives: any[] = [];
 
-// ── 隧道按需加载状态 ──────────────────────────────────────
-const TUNNEL_LAZY_RADIUS = 1500;                       // 相机周围加载半径（米）
-const TUNNEL_LAZY_UNLOAD_MARGIN = 500;                 // 卸载滞回余量（米），避免边界反复加载/卸载
-let tunnelLazyCameraHandler: (() => void) | null = null; // 相机 moveEnd 监听句柄
-const tunnelLoadingSet = new Set<number>();             // 正在加载中的段，防止重复加载
-let tunnelGlbVisibleFlag = true;                        // 隧道整体显隐状态，懒加载段需遵循
-let focusedTunnelSegment: number | null = null;         // 智能体任务只保留目标里程所在段
-let tunnelLoadingCount = 0;                             // 正在加载中的段数
+// ── 公共隧道一次预加载，任务聚焦仅控制可见性 ───────────────
+const TUNNEL_PRELOAD_CONCURRENCY = 4;
+const tunnelLoadingSet = new Set<number>();
+const tunnelPendingSegments = new Set<number>();
+const tunnelLoadErrors = new Map<number, Error>();
+let tunnelGlbVisibleFlag = true;
+let focusedTunnelSegment: number | null = null;
 let tunnelLoadingListener: ((loading: boolean) => void) | null = null; // 加载状态回调（供 UI 显示加载动画）
 
 function publishTunnelSegments(viewer: any) {
@@ -30,7 +29,7 @@ function publishTunnelSegments(viewer: any) {
 }
 
 function notifyTunnelLoading() {
-  if (tunnelLoadingListener) tunnelLoadingListener(tunnelLoadingCount > 0);
+  if (tunnelLoadingListener) tunnelLoadingListener(tunnelLoadingSet.size > 0 || tunnelPendingSegments.size > 0);
 }
 
 /** 注册隧道加载状态回调（传 null 取消），回调参数 = 是否正在加载 */
@@ -967,17 +966,11 @@ export async function setDesignRockGradeModelEnabled(enabled: boolean, customVie
 
   if (enabled) {
     addDesignRockGradeLabels(viewer);
-    // 设计版直接加载并上色全部17段精细 GLB，不再使用轻量替代模型。
-    if (focusedTunnelSegment !== null) updateTunnelLazyLoad(viewer);
-    else for (let i = 0; i < SEGMENT_COUNT; i++) {
-      if (!tunnelGlbPrimitives[i]) loadTunnelSegment(i, viewer);
-    }
   } else {
     setDesignRockGradeOverviewEnvironment(viewer, false);
     removeDesignRockGradeLabels(viewer);
-    // 退出设计版后立即按当前相机位置恢复原有分段加载/卸载策略。
-    updateTunnelLazyLoad(viewer);
   }
+  syncTunnelVisibility();
   viewer.scene.requestRender();
 }
 
@@ -1000,6 +993,10 @@ export function getDesignRockGradeLabel(segmentIndex: number): Cesium.Entity | u
 export function getTunnelGlbSegment(segmentIndex: number): Cesium.Model | undefined {
   return tunnelGlbPrimitives[segmentIndex] as Cesium.Model | undefined;
 }
+
+export const tunnelConcreteTexturePath = '/data/tunnel/optimized/concrete-4k.jpg';
+export const getTunnelSegmentAssetPath = (segmentIndex: number) =>
+  `/data/tunnel/resident/tunnel${String(segmentIndex).padStart(3, '0')}.glb`;
 
 /** 从全局视角容纳整条精细围岩分级隧洞。 */
 export async function flyToDesignRockGradeOverview(customViewer?: any) {
@@ -1215,25 +1212,43 @@ function loadTunnelSegment(i: number, viewer: any) {
   const modelMatrix = getTunnelSegmentBaseMatrix(i);
   const clippingPlanes = createTunnelSegmentClippingPlanes(i, modelMatrix);
   const idx = String(i).padStart(3, '0');
-  const url = `data/tunnel/tunnel${idx}.glb`;
+  const url = getTunnelSegmentAssetPath(i);
 
+  tunnelPendingSegments.delete(i);
+  tunnelLoadErrors.delete(i);
   tunnelLoadingSet.add(i);
-  tunnelLoadingCount++;
   const generation = tunnelGlbGeneration;
   notifyTunnelLoading();
-  Cesium.Model.fromGltfAsync({ url, modelMatrix, clippingPlanes })
+  const complete = () => {
+    if (generation !== tunnelGlbGeneration) return;
+    tunnelLoadingSet.delete(i);
+    startPendingTunnelSegments(viewer);
+    notifyTunnelLoading();
+  };
+  const fail = (error: unknown) => {
+    if (generation !== tunnelGlbGeneration) return;
+    const model = tunnelGlbPrimitives[i];
+    if (model && !viewer.isDestroyed()) viewer.scene.primitives.remove(model);
+    tunnelGlbPrimitives[i] = undefined;
+    tunnelLoadErrors.set(i, error instanceof Error ? error : new Error(String(error)));
+    publishTunnelSegments(viewer);
+    console.error(`[DrawLine] tunnel${idx}.glb 加载失败:`, error);
+    complete();
+  };
+  Cesium.Model.fromGltfAsync({ url, modelMatrix, clippingPlanes, incrementallyLoadTextures: false })
     .then((model: any) => {
-      if (viewer.isDestroyed() || generation !== tunnelGlbGeneration || tunnelGlbViewer !== viewer ||
-          (focusedTunnelSegment !== null && i !== focusedTunnelSegment)) {
+      if (viewer.isDestroyed() || generation !== tunnelGlbGeneration || tunnelGlbViewer !== viewer) {
         model.destroy();
+        complete();
         return;
       }
       const primitive = viewer.scene.primitives.add(model);
-      primitive.show = tunnelGlbVisibleFlag;
+      primitive.show = tunnelGlbVisibleFlag && (focusedTunnelSegment === null || focusedTunnelSegment === i);
       tunnelGlbPrimitives[i] = primitive;
       publishTunnelSegments(viewer);
       tunnelSegmentBaseMatrices[i] = Cesium.Matrix4.clone(modelMatrix, new Cesium.Matrix4());
       const initializeRotationPivot = () => {
+        if (generation !== tunnelGlbGeneration || viewer.isDestroyed()) return;
         tunnelSegmentPivotCenters[i] = Cesium.Cartesian3.clone(
           primitive.boundingSphere.center,
           new Cesium.Cartesian3(),
@@ -1241,80 +1256,47 @@ function loadTunnelSegment(i: number, viewer: any) {
         applyTunnelSegmentRotation(i);
         publishTunnelSegments(viewer);
         viewer.scene.requestRender();
+        complete();
       };
+      primitive.errorEvent.addEventListener(fail);
       if (primitive.ready) initializeRotationPivot();
       else primitive.readyEvent.addEventListener(initializeRotationPivot);
       applyDesignRockGradeAppearance(primitive, i);
       console.log(`[DrawLine] 隧道段 ${i} 加载完成`);
     })
-    .catch((e: any) => console.error(`[DrawLine] tunnel${idx}.glb 加载失败:`, e?.message || e))
-    .finally(() => {
-      if (generation !== tunnelGlbGeneration) return;
-      tunnelLoadingSet.delete(i);
-      tunnelLoadingCount--;
-      notifyTunnelLoading();
-      // 若全量加载过程中已经退出设计版，立即清退刚完成的远距离模型。
-      if (!designRockGradeEnabled) updateTunnelLazyLoad(viewer);
-    });
+    .catch(fail);
 }
 
-/** 卸载单段隧道 */
-function unloadTunnelSegment(i: number, viewer: any) {
-  const p = tunnelGlbPrimitives[i];
-  if (!p) return;
-  try { viewer.scene.primitives.remove(p); } catch (_) {}
-  tunnelGlbPrimitives[i] = undefined;
-  publishTunnelSegments(viewer);
-  tunnelSegmentBaseMatrices[i] = undefined;
-  tunnelSegmentPivotCenters[i] = undefined;
-}
-
-/** 根据相机位置按需加载/卸载隧道段 */
-function updateTunnelLazyLoad(viewer: any) {
-  if (!viewer || !viewer.camera) return;
-  if (focusedTunnelSegment !== null) {
-    for (let i = 0; i < SEGMENT_COUNT; i++) {
-      if (i === focusedTunnelSegment) {
-        if (!tunnelGlbPrimitives[i]) loadTunnelSegment(i, viewer);
-      } else if (tunnelGlbPrimitives[i]) unloadTunnelSegment(i, viewer);
-    }
-    return;
-  }
-  if (designRockGradeEnabled) {
-    for (let i = 0; i < SEGMENT_COUNT; i++) {
-      if (!tunnelGlbPrimitives[i]) loadTunnelSegment(i, viewer);
-    }
-    return;
-  }
-  const carto = viewer.camera.positionCartographic;
-  if (!carto) return;
-  const cameraCart = Cesium.Cartesian3.fromRadians(carto.longitude, carto.latitude, carto.height);
-
-  for (let i = 0; i < SEGMENT_COUNT; i++) {
-    const cfg = SEGMENT_CONFIGS[i];
-    const segCart = Cesium.Cartesian3.fromDegrees(cfg.lon, cfg.lat, cfg.height);
-    const dist = Cesium.Cartesian3.distance(cameraCart, segCart);
-    if (dist <= TUNNEL_LAZY_RADIUS) {
-      if (!tunnelGlbPrimitives[i]) loadTunnelSegment(i, viewer);
-    } else if (dist > TUNNEL_LAZY_RADIUS + TUNNEL_LAZY_UNLOAD_MARGIN) {
-      if (tunnelGlbPrimitives[i]) unloadTunnelSegment(i, viewer);
-    }
+function startPendingTunnelSegments(viewer: any) {
+  if (viewer.isDestroyed() || tunnelGlbViewer !== viewer) return;
+  for (const index of tunnelPendingSegments) {
+    if (tunnelLoadingSet.size >= TUNNEL_PRELOAD_CONCURRENCY) break;
+    loadTunnelSegment(index, viewer);
   }
 }
 
-/** 预加载指定位置附近的隧道段（用于相机跳转前，让飞行过程中提前加载，减少跳转后的等待） */
+function syncTunnelVisibility() {
+  for (let i = 0; i < tunnelGlbPrimitives.length; i++) {
+    const model = tunnelGlbPrimitives[i];
+    if (model) model.show = tunnelGlbVisibleFlag && (focusedTunnelSegment === null || focusedTunnelSegment === i);
+  }
+}
+
+/** 全线预加载期间优先准备即将观察的工点，已加载模型持续驻留。 */
 export function prepareTunnelSegmentsAt(lon: number, lat: number, height: number, customViewer?: any) {
   const viewer = customViewer || DTScopeEngine.viewer;
-  if (!viewer) return;
+  if (!viewer || tunnelGlbViewer !== viewer || !tunnelPendingSegments.size) return;
   const target = Cesium.Cartesian3.fromDegrees(lon, lat, height);
-  for (let i = 0; i < SEGMENT_COUNT; i++) {
-    if (focusedTunnelSegment !== null && i !== focusedTunnelSegment) continue;
-    const cfg = SEGMENT_CONFIGS[i];
-    const segCart = Cesium.Cartesian3.fromDegrees(cfg.lon, cfg.lat, cfg.height);
-    if (Cesium.Cartesian3.distance(target, segCart) <= TUNNEL_LAZY_RADIUS && !tunnelGlbPrimitives[i]) {
-      loadTunnelSegment(i, viewer);
-    }
-  }
+  const pending = [...tunnelPendingSegments].sort((a, b) => {
+    const distance = (index: number) => {
+      const cfg = SEGMENT_CONFIGS[index];
+      return Cesium.Cartesian3.distanceSquared(target, Cesium.Cartesian3.fromDegrees(cfg.lon, cfg.lat, cfg.height));
+    };
+    return distance(a) - distance(b);
+  });
+  tunnelPendingSegments.clear();
+  pending.forEach(index => tunnelPendingSegments.add(index));
+  startPendingTunnelSegments(viewer);
 }
 
 /** Agent scene focus: one 500 m GLB segment containing the target YK chainage. */
@@ -1325,7 +1307,11 @@ export function focusTunnelSegmentAt(chainage: number, customViewer?: any): numb
   focusedTunnelSegment = Math.min(SEGMENT_COUNT - 1, Math.floor((chainage - 1116) / 500));
   const viewer = customViewer || DTScopeEngine.viewer;
   if (viewer?.container) viewer.container.dataset.focusedTunnelSegment = String(focusedTunnelSegment);
-  if (viewer && tunnelGlbViewer === viewer) updateTunnelLazyLoad(viewer);
+  if (viewer && tunnelGlbViewer === viewer) {
+    syncTunnelVisibility();
+    loadTunnelSegment(focusedTunnelSegment, viewer);
+    viewer.scene.requestRender();
+  }
   return focusedTunnelSegment;
 }
 
@@ -1333,11 +1319,15 @@ export function clearFocusedTunnelSegment(customViewer?: any): void {
   focusedTunnelSegment = null;
   const viewer = customViewer || DTScopeEngine.viewer;
   if (viewer?.container?.dataset) delete viewer.container.dataset.focusedTunnelSegment;
-  if (viewer && tunnelGlbViewer === viewer) updateTunnelLazyLoad(viewer);
+  if (viewer && tunnelGlbViewer === viewer) { syncTunnelVisibility(); viewer.scene.requestRender(); }
 }
 
 export function getLoadedTunnelSegmentIndices(): number[] {
   return tunnelGlbPrimitives.flatMap((model, index) => model?.ready ? [index] : []);
+}
+
+export function getVisibleTunnelSegmentIndices(): number[] {
+  return tunnelGlbPrimitives.flatMap((model, index) => model?.ready && model.show ? [index] : []);
 }
 
 export function getFocusedTunnelSegment(): number | null { return focusedTunnelSegment; }
@@ -1357,14 +1347,35 @@ export async function waitForTunnelGlbSegment(
   if (!SEGMENT_CONFIGS[segmentIndex]) throw new Error(`[DrawLine] 隧道分段不存在：${segmentIndex}`);
 
   loadTunnelSegment(segmentIndex, viewer);
+  const generation = tunnelGlbGeneration;
   const startedAt = performance.now();
   while (performance.now() - startedAt < timeoutMs) {
+    if (generation !== tunnelGlbGeneration || viewer.isDestroyed()) throw Error('[DrawLine] 公共隧道已释放');
+    const error = tunnelLoadErrors.get(segmentIndex);
+    if (error) throw error;
     const model = tunnelGlbPrimitives[segmentIndex] as Cesium.Model | undefined;
     if (model?.ready) return model;
     viewer.scene.requestRender();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   }
   throw new Error(`[DrawLine] 等待公共隧道分段 ${segmentIndex} 超时`);
+}
+
+/** 全线预加载完成后才允许公共资源被登记为 loaded。 */
+export async function waitForAllTunnelGlbSegments(viewer: Cesium.Viewer, signal?: AbortSignal) {
+  const generation = tunnelGlbGeneration;
+  const startedAt = performance.now();
+  while (performance.now() - startedAt < 180000) {
+    if (signal?.aborted) throw new DOMException('公共隧道加载已取消', 'AbortError');
+    if (generation !== tunnelGlbGeneration || tunnelGlbViewer !== viewer || viewer.isDestroyed()) {
+      throw Error('[DrawLine] 公共隧道已释放');
+    }
+    if (tunnelLoadErrors.size) throw new AggregateError([...tunnelLoadErrors.values()], '公共隧道全线加载失败');
+    if (getLoadedTunnelSegmentIndices().length === SEGMENT_COUNT) return;
+    viewer.scene.requestRender();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  throw Error('[DrawLine] 等待公共隧道全线加载超时');
 }
 
 export function loadTunnelGlb(customViewer?: any) {
@@ -1374,19 +1385,9 @@ export function loadTunnelGlb(customViewer?: any) {
   removeTunnelGlb(viewer);
   tunnelGlbViewer = viewer;
 
-  // 相机移动结束后按需加载/卸载
-  let timer: any = null;
-  const onCameraMove = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => updateTunnelLazyLoad(viewer), 300);
-  };
-  tunnelLazyCameraHandler = onCameraMove;
-  viewer.camera.moveEnd.addEventListener(onCameraMove);
-
-  // 首帧加载
-  updateTunnelLazyLoad(viewer);
-
-  console.log(`[DrawLine] 分段隧道按需加载已启用（半径 ${TUNNEL_LAZY_RADIUS}m，共 ${SEGMENT_COUNT} 段）`);
+  for (let i = 0; i < SEGMENT_COUNT; i++) tunnelPendingSegments.add(i);
+  startPendingTunnelSegments(viewer);
+  console.log(`[DrawLine] 公共隧道全线预加载（共 ${SEGMENT_COUNT} 段）`);
 }
 
 // =========================================================
@@ -1434,17 +1435,15 @@ export function removeTunnelGlb(customViewer?: any) {
   const viewer = customViewer || DTScopeEngine.viewer;
   if (!viewer) return;
   tunnelGlbGeneration++;
-  if (tunnelLazyCameraHandler) {
-    viewer.camera.moveEnd.removeEventListener(tunnelLazyCameraHandler);
-    tunnelLazyCameraHandler = null;
-  }
   for (const p of tunnelGlbPrimitives) {
     if (!p) continue;
     try { viewer.scene.primitives.remove(p); } catch (_) {}
   }
   tunnelGlbPrimitives = [];
   tunnelLoadingSet.clear();
-  tunnelLoadingCount = 0;
+  tunnelPendingSegments.clear();
+  tunnelLoadErrors.clear();
+  publishTunnelSegments(viewer);
   notifyTunnelLoading();
   tunnelGlbViewer = null;
   tunnelSegmentBaseMatrices.length = 0;
@@ -1455,7 +1454,7 @@ export function removeTunnelGlb(customViewer?: any) {
 
 /** 当前公共隧道是否已经绑定到指定 Viewer（包含正在加载的分段）。 */
 export function hasTunnelGlb(viewer: any): boolean {
-  return tunnelGlbViewer === viewer && (tunnelGlbPrimitives.some(Boolean) || tunnelLoadingSet.size > 0);
+  return tunnelGlbViewer === viewer && (tunnelGlbPrimitives.some(Boolean) || tunnelLoadingSet.size > 0 || tunnelPendingSegments.size > 0);
 }
 
 /**
@@ -1463,7 +1462,7 @@ export function hasTunnelGlb(viewer: any): boolean {
  */
 export function setTunnelGlbVisible(show: boolean) {
   tunnelGlbVisibleFlag = show;
-  for (const p of tunnelGlbPrimitives) if (p) p.show = show;
+  syncTunnelVisibility();
 }
 
 export function isTunnelGlbVisible(): boolean {

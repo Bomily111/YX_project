@@ -202,7 +202,7 @@ import { dispatchValidatedWorkflow } from './TaskOrchestrator'
 import { routeWorkflowToolCall } from './AgentDispatchIntent'
 import { wantsAssemblyThenVisualReview } from './AgentDispatchIntent'
 import { AGENT_SCENE_RESOURCES } from '@/platform/tasks/samples/SceneExplorationWorkflow'
-import { blastHandoffReviewRequest, geologyReviewRequest } from '@/platform/tasks/ConstructionReview'
+import { blastHandoffReviewRequest, scanSpaceRequest } from '@/platform/tasks/ConstructionReview'
 import { modelerSupportCatalog } from '@/modules/support/modeler-resources'
 import { testSupportCatalog, isTestSupportId } from '@/modules/support/test-section-resource'
 import { SUPPORT_STATIONED_LENGTH_M } from '@/modules/support/test-section-layout'
@@ -410,10 +410,10 @@ const currentScene = computed(() => props.context?.scene || '')
 const placement = computed(() => props.placement ?? 'floating')
 
 const reviewPresets = [
-  { id: 'blast-handoff', title: '爆后排烟与出渣交接', station: 'YK4+000', request: blastHandoffReviewRequest,
-    description: '联看爆后断面、风筒、制冷站与车辆。比较不同工况的浓度和温度，环绕重点位置，再列交接待查项。' },
-  { id: 'geology-change', title: '围岩揭示与初支调整', station: 'YK2+244', request: geologyReviewRequest,
-    description: '对照物探、三台阶和两版初支，保留异常段参照。联看应力变化图与三维断面，再说明调整依据和待查项。' },
+  { id: 'blast-handoff', title: '爆后排烟降温与出渣', station: 'YK4+000', request: blastHandoffReviewRequest,
+    description: '对照风量和制冷效果，跟踪装渣扬尘、车辆外运和沿途的粉尘变化。' },
+  { id: 'excavation-space', title: '开挖成型与初支施工空间', station: 'YK2+244', request: scanSpaceRequest,
+    description: '对照扫描岩壁、开挖轮廓与钢拱架，剖开差异突出的部位，区分有效采样与缺测。' },
 ]
 
 const defaultQuickCmds = [

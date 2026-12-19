@@ -103,7 +103,17 @@
         <span></span>{{ windView?.focus === 'particles' ? '动态粒子 · 气流方向' : '稳态风场 · 通风版块' }}
       </p>
     </div>
-    <div v-if="!manual && stage === 'handoff' && thermal && fieldFocus !== 'wind' && fieldFocus !== 'section'" class="task-thermal-key" data-testid="thermal-field-legend"
+    <p v-if="visualFocus" data-testid="air-visual-goal" class="air-note">{{ visualFocus }}</p>
+    <p v-if="dust" data-testid="mucking-dust" class="air-note">
+      {{ dust.phase }} · {{ dust.seconds }} s · {{ dust.flow[dust.caseId] }} m³/s<br>
+      车旁增量 {{ dustValue(dust.atTruck[dust.caseId]) }} mg/m³<br>
+      示意源强 {{ loadingDemo.sourceMgPerS }} mg/s · 不含背景
+    </p>
+    <p v-if="profileReading" data-testid="air-profile-band" class="air-note">
+      {{ chainageService.format(profileReading.band.start) }}–{{ chainageService.format(profileReading.band.end) }}<br>
+      {{ profileReading.band.count }} 个源样点 · 均值 {{ profileReading.band.mean.toFixed(2) }} {{ profileReading.kind === 'wind' ? 'm/s' : '°C' }}
+    </p>
+    <div v-if="!manual && stage === 'handoff' && thermal && (fieldFocus === 'thermal-distribution' || fieldFocus !== 'wind' && fieldFocus !== 'section' && !visualFocus)" class="task-thermal-key" data-testid="thermal-field-legend"
       :title="thermal.hint">
       <div>{{ thermal.label }} <span>{{ thermalPlaying ? '播放中 · ' : '' }}{{ thermal.seconds }} s</span></div>
       <div class="task-thermal-gradient" :style="{ background: thermalGradient }"></div>
@@ -119,6 +129,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { installBlastAirReview, type AirCameraTarget, type AirMode, type AirObservations } from '@/platform/tasks/BlastAirReview'
+import { blastAirGoalLabels, type ActiveAirVisualGoal } from '@/platform/tasks/BlastAirVisualGoals'
+import { dustValue, loadingDemo } from '@/modules/dispatch/mucking-dust'
 import { chainageService } from '@/platform/coordinates/ChainageService'
 import { viewerService } from '@/platform/viewer/ViewerService'
 import { returnAirCases, returnAirNames, returnAirPollutants, type ReturnAirCase, type ReturnAirChartView, type ReturnAirPollutant } from '@/modules/ventilation/return-air-data'
@@ -134,8 +146,11 @@ const pending = computed(() => review.value?.pending.value)
 const fieldFocus = computed(() => review.value?.fieldFocus.value)
 const thermalPlaying = computed(() => review.value?.thermalPlaying.value)
 const windView = computed(() => review.value?.air.value.wind && review.value.windPresentation())
-const windShown = computed(() => props.stage !== 'blast' && fieldFocus.value !== 'thermal' && fieldFocus.value !== 'section' && !!windView.value)
-const combinedWind = computed(() => fieldFocus.value === 'wind' && windView.value?.focus === 'overview')
+const visualFocus = computed(() => blastAirGoalLabels[fieldFocus.value as ActiveAirVisualGoal])
+const profileReading = computed(() => review.value?.profileReading.value)
+const dust = computed(() => review.value?.dustReading.value)
+const windShown = computed(() => props.stage !== 'blast' && (fieldFocus.value === 'wind-coverage' || fieldFocus.value !== 'thermal' && fieldFocus.value !== 'section' && !visualFocus.value) && !!windView.value)
+const combinedWind = computed(() => (fieldFocus.value === 'wind' || fieldFocus.value === 'wind-coverage') && windView.value?.focus === 'overview')
 const windGradientVisible = computed(() => combinedWind.value || ['samples', 'vectors', 'streamlines'].some(mode => mode === windView.value?.focus))
 const windLegendTitle = computed(() => combinedWind.value ? 'CFD 采样点 · 矢量 · 流线'
   : windView.value?.focus === 'samples' ? 'CFD 采样点 · 风速'

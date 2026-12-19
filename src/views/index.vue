@@ -456,7 +456,7 @@ watch([() => activeConstructionReview.value?.taskId, () => activeConstructionRev
   if (taskId && stepIndex !== undefined && taskSceneInfo.value) taskSceneInfo.value.scrollTop = 0;
 }, { flush: 'post' });
 const supportComparisonVisible = computed(() => constructionReviewStage.value === 'baseline' || constructionReviewStage.value === 'candidate');
-const showTaskDesignReference = computed(() => !activeScene.value && !supportComparisonVisible.value &&
+const showTaskDesignReference = computed(() => !activeScene.value && !supportComparisonVisible.value && activeConstructionReview.value?.kind !== 'excavation-space' &&
   !!agentAssembly.value?.resources.some(resource => resource.id === 'blast.design-data'));
 const taskDrawingStyle = { left: '20px', top: 'auto', bottom: '64px', width: '280px', maxHeight: '42vh' };
 const reviewDrawingStyle = { ...taskDrawingStyle, width: 'var(--review-panel-width)', maxHeight: 'var(--review-drawing-height)' };
@@ -479,7 +479,8 @@ watch([agentAssembly, activeConstructionReview],async ([scene, review], [previou
     if (review && !activeScene.value) {
       const restoreOverview = previousReview?.taskId === review.taskId && previousReview.supportDetailView && !review.supportDetailView
         ? previousReview.restoreSupportOverview : undefined
-      if (restoreOverview) restoreOverview()
+      if (review.kind === 'excavation-space') refitTaskViewport(viewer)
+      else if (restoreOverview) restoreOverview()
       else focusConstructionReview(viewer, review)
     }
     else refitTaskViewport(viewer)
@@ -531,8 +532,14 @@ watch(agentAssembly, scene => {
 });
 watch([agentAssembly, () => activeConstructionReview.value?.kind], ([scene, kind]) => {
   blastHolesVisible.value = !scene?.resources.some(resource => resource.id === 'ventilation.steady-cfd') &&
-    kind !== 'blast-handoff';
+    kind !== 'blast-handoff' && kind !== 'excavation-space';
 });
+watch(assemblingTaskScene, async busy => {
+  if (busy) return
+  await nextTick()
+  const viewer = viewerService.current
+  if (activeConstructionReview.value?.kind === 'excavation-space' && viewer && !viewer.isDestroyed()) refitTaskViewport(viewer)
+})
 const activeScene = ref<string | null>(null);
 const agentVolumeKey = computed(() => {
   if (activeScene.value) return null;

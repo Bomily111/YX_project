@@ -1,0 +1,89 @@
+{
+  "passed": true,
+  "requests": {
+    "/data/tunnel/resident/tunnel000.glb": 1,
+    "/data/tunnel/resident/tunnel001.glb": 1,
+    "/data/tunnel/resident/tunnel002.glb": 1,
+    "/data/tunnel/resident/tunnel003.glb": 1,
+    "/data/tunnel/resident/tunnel005.glb": 1,
+    "/data/tunnel/resident/tunnel004.glb": 1,
+    "/data/tunnel/resident/tunnel006.glb": 1,
+    "/data/tunnel/resident/tunnel007.glb": 1,
+    "/data/tunnel/resident/tunnel009.glb": 1,
+    "/data/tunnel/resident/tunnel008.glb": 1,
+    "/data/tunnel/resident/tunnel010.glb": 1,
+    "/data/tunnel/resident/tunnel011.glb": 1,
+    "/data/tunnel/resident/tunnel012.glb": 1,
+    "/data/tunnel/resident/tunnel013.glb": 1,
+    "/data/tunnel/resident/tunnel014.glb": 1,
+    "/data/tunnel/resident/tunnel015.glb": 1,
+    "/data/tunnel/resident/tunnel016.glb": 1
+  },
+  "errors": [],
+  "task": {
+    "loaded": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "shown": [
+      5
+    ],
+    "same": true
+  },
+  "restored": {
+    "loaded": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "shown": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "same": true
+  }
+}

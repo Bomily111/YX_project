@@ -663,9 +663,8 @@ try {
   let automaticGeology
   if (runExamples) {
     await page.getByRole('button', { name: '清空对话', exact: true }).click()
-    await page.getByTestId('review-preset-geology-change').click()
-    await assistants.last().waitFor({ timeout: 120000 })
-    automaticGeology = await assistants.last().innerText()
+    await page.getByTestId('review-preset-excavation-space').waitFor()
+    automaticGeology = await send(await page.evaluate(async () => (await import('/src/platform/tasks/ConstructionReview.ts')).geologyReviewRequest))
     assert.equal(await page.getByTestId('bench-response').count(), 1)
     assert.match(automaticGeology, /26\.25 m/)
   } else automaticGeology = await send(geologyRequest)

@@ -1,0 +1,243 @@
+{
+  "passed": true,
+  "errors": [],
+  "requests": {
+    "/data/tunnel/resident/tunnel000.glb": 1,
+    "/data/tunnel/resident/tunnel001.glb": 1,
+    "/data/tunnel/resident/tunnel002.glb": 1,
+    "/data/tunnel/resident/tunnel003.glb": 1,
+    "/data/tunnel/optimized/concrete-4k.jpg": 1,
+    "/data/tunnel/resident/tunnel005.glb": 1,
+    "/data/tunnel/resident/tunnel004.glb": 1,
+    "/data/tunnel/resident/tunnel006.glb": 1,
+    "/data/tunnel/resident/tunnel007.glb": 1,
+    "/data/tunnel/resident/tunnel008.glb": 1,
+    "/data/tunnel/resident/tunnel009.glb": 1,
+    "/data/tunnel/resident/tunnel010.glb": 1,
+    "/data/tunnel/resident/tunnel011.glb": 1,
+    "/data/tunnel/resident/tunnel012.glb": 1,
+    "/data/tunnel/resident/tunnel013.glb": 1,
+    "/data/tunnel/resident/tunnel015.glb": 1,
+    "/data/tunnel/resident/tunnel014.glb": 1,
+    "/data/tunnel/resident/tunnel016.glb": 1
+  },
+  "readyMs": 13589,
+  "initial": {
+    "loaded": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "visible": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "stats": [
+      {
+        "geometryBytes": 21015864,
+        "triangles": 458068,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 17136796,
+        "triangles": 304602,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 20785948,
+        "triangles": 443514,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22243436,
+        "triangles": 486306,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22941792,
+        "triangles": 506832,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22586732,
+        "triangles": 491426,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22606768,
+        "triangles": 491576,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22592612,
+        "triangles": 491766,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22461516,
+        "triangles": 490402,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22449816,
+        "triangles": 491060,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22477732,
+        "triangles": 492422,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22300824,
+        "triangles": 491716,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22286552,
+        "triangles": 491796,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22344560,
+        "triangles": 492216,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22425584,
+        "triangles": 492104,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 22909760,
+        "triangles": 496576,
+        "textureBytes": 89478485
+      },
+      {
+        "geometryBytes": 11099736,
+        "triangles": 224388,
+        "textureBytes": 89478485
+      }
+    ],
+    "textureCache": [
+      [
+        "texture:http://127.0.0.1:5218/data/tunnel/optimized/concrete-4k.jpg-sampler-10497-10497-9987-9729-context-1abfc126-678d-4add-829b-a6a3b664081a",
+        89478485
+      ]
+    ],
+    "matrix": [
+      -0.9961721824496473,
+      -0.08736507943012954,
+      0.0028854479156398103,
+      0,
+      -0.07460127118298915,
+      0.8669115666441448,
+      0.4928478324558978,
+      0,
+      -0.04555911820249408,
+      0.4907460427907308,
+      -0.8701107333172311,
+      0,
+      -476425.2981080083,
+      5536348.009731712,
+      3126398.453265654,
+      1
+    ]
+  },
+  "matrixDelta": 0,
+  "focus": {
+    "loaded": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "visible": [
+      5
+    ],
+    "same": true
+  },
+  "clear": {
+    "loaded": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "visible": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "same": true
+  }
+}

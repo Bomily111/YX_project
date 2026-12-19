@@ -8,11 +8,24 @@ import { chainageService } from '@/platform/coordinates/ChainageService'
 const blastReview = ['rock.design-grade', 'blast.effect', 'ventilation.ceiling-jet-fan', 'ventilation.co-analysis',
   'ventilation.axial-fan', 'ventilation.axial-fan-duct'] as const
 const geologyReview = (support: string) => ['rock.three-bench', support, 'blast.design-data', 'rock.reveal-interpretation']
+const scanResources = (support: string) => ['rock.design-grade', 'blast.effect', 'blast.design-data', support]
+export const scanSpaceRequest = '分析 YK2+244 爆后开挖成型与初期支护施工空间。把扫描岩壁和钢拱架放在一起，找出径向差最小的部位，剖开给我看。'
 
 export const geologyReviewRequest = '在 YK2+244 做地质揭示后的开挖与支护变更复核。对照掌子面、三台阶、爆后断面和两版初支。在同一观察窗口比较围岩等级、TSP 完整度、坚硬度和 TEM 视电阻率，定位 TSP 异常段并保留参照。看应力变化图和拱顶沉降，慢速环绕查看拱脚和分部初支，说清调整依据与待查资料。'
-export const blastHandoffReviewRequest = '在 YK4+000 做爆后排烟与出渣交接。对照不同风量的气体、粉尘和制冷温度，定位 CO 超线区，慢速环绕风筒出口。演示车辆待命与装运，说清还缺哪些现场记录。'
+export const blastHandoffReviewRequest = '分析 YK4+000 爆后排烟降温与出渣全过程的环境变化。对照气体、粉尘和制冷效果，演示装渣二次扬尘与车辆外运，指出沿途受影响的位置。'
 
 export const constructionReviews = {
+  'excavation-space': {
+    title: '爆后开挖成型与初期支护施工空间分析',
+    mileage: 'YK2+244',
+    source: '爆后扫描与支护模板',
+    sourceUrl: '/data/blast/blast-design.json',
+    limit: '异源模型在当前装配下的径向差，不能用于现场验收。',
+    steps: [
+      { key: 'scan-ivb', label: '岩壁与 ZZ-IVb 钢架', detail: '沿原始钢架位置提取可比岩壁，保留缺测范围。', ids: scanResources('support.test-section-zz-ivb'), view: 'blast' },
+      { key: 'scan-va', label: '岩壁与 ZZ-Va 钢架', detail: '固定扫描和设计轮廓，按 ZZ-Va 原始榀位重新取样。', ids: scanResources('support.test-section'), view: 'blast' },
+    ],
+  },
   'geology-change': {
     title: '这轮挖完后，开挖和支护怎么调整？',
     mileage: 'YK2+244',
@@ -29,7 +42,7 @@ export const constructionReviews = {
     ],
   },
   'blast-handoff': {
-    title: '爆后排烟与出渣交接复盘',
+    title: '爆后排烟降温与出渣全过程环境分析',
     mileage: 'YK4+000',
     source: '四川凉山隧道现场研究',
     sourceUrl: 'https://www.tunnelling.cn/PLibrary/PLibraryTechnicalDetail.aspx?Tech=8095',
@@ -136,6 +149,10 @@ type ConstructionReviewIntent = Pick<ConstructionReviewNode, 'kind' | 'stepIndex
 }
 
 const nodeCommands = {
+  'excavation-space': [
+    ['scan-ivb', /^(?:切换到|换成|改用|查看|换回)(?:原)?\s*ZZ-IVb\s*(?:钢架|初支|方案)?$/i],
+    ['scan-va', /^(?:切换到|换成|改用|查看|换回)\s*ZZ-Va\s*(?:钢架|初支|方案)?$/i],
+  ],
   'geology-change': [
     ['workface', /^(回看|查看|观察|切回|切到|复核)掌子面(岩面|近景)?$/],
     ['reveal', /^(回看|查看|切回|切到|复核)揭示(与影响范围)?$/],
@@ -156,14 +173,18 @@ export function resolveConstructionReviewRequest(request: string, current: Const
   if (/^(什么|为什么|如何|怎么|有没有|能不能|解释|介绍|只给.{0,12}计划)/.test(text) || /(?:不|不要|暂不)执行[。！]?$/.test(text)) return
   const kinds = (Object.keys(constructionReviews) as ConstructionReviewKind[]).filter(kind => {
     const review = constructionReviews[kind]
+    if (kind === 'excavation-space') return text.includes(review.title) ||
+      /开挖成型|爆后扫描|扫描岩壁|爆后点云/.test(text) && /初支|支护|钢拱架|钢架/.test(text) &&
+        /安装空间|施工空间|径向差|空间紧张|间隙|装不下|影响.{0,6}钢拱?架安装/.test(text)
     return text.includes(review.title) || (kind === 'geology-change'
       ? (/地质揭示|掌子面揭示/.test(text) && /开挖/.test(text) && /支护/.test(text) && /变更|复核/.test(text))
         || (/岩面.{0,12}(?:不一样|有变化)/.test(text) && /开挖|爆后断面|爆后点云/.test(text) &&
           /支护|初支/.test(text) && /交底|复核|对照/.test(text))
-      : /爆后|起爆后/.test(text) && /排烟/.test(text) && /出渣/.test(text) && /交接|复盘/.test(text))
+      : /爆后|起爆后|爆破后/.test(text) && /排烟|通风|空气/.test(text) && /出渣/.test(text) && /交接|复盘|全过程|出渣过程|装渣|二次扬尘/.test(text))
   })
   if (kinds.length === 1) {
     const kind = kinds[0]!
+    if (kind === 'excavation-space') return { kind, stepIndex: /ZZ-Va\b/i.test(text) ? 1 : 0, start: true }
     if (/^仅装配整段复盘[。！\s]/.test(text)) return { kind, stepIndex: 0, start: true, experiment: 'assemble' }
     if (/^仅装配复盘场景[。！\s]/.test(text)) {
       const target = kind === 'geology-change' ? 'baseline' : 'handoff'

@@ -157,8 +157,8 @@ try {
   }
   if ((scenario === 'modeler-support' && process.env.WAIT_TUNNEL_READY === '1') || ['alternating-support', 'support-handover'].includes(scenario)) {
     await page.waitForFunction(async () => {
-      const { getLoadedTunnelSegmentIndices } = await import('/src/utils/Common/DrawLine.ts')
-      const indices = getLoadedTunnelSegmentIndices()
+      const { getVisibleTunnelSegmentIndices } = await import('/src/utils/Common/DrawLine.ts')
+      const indices = getVisibleTunnelSegmentIndices()
       return indices.length === 1 && indices[0] === 0
     }, null, { timeout: 90_000 }).catch(() => {})
   }
@@ -204,11 +204,12 @@ try {
     })
   }
   if (['modeler-support', 'alternating-support', 'support-handover', 'hardness-support'].includes(scenario)) {
-    snapshot.tunnelSegments = await page.evaluate(() => {
+    snapshot.tunnelSegments = await page.evaluate(async () => {
       const viewer = document.querySelector('[data-viewer-instance-id]')
       const focus = viewer?.getAttribute('data-focused-tunnel-segment') ?? null
+      const { getVisibleTunnelSegmentIndices } = await import('/src/utils/Common/DrawLine.ts')
       return { loaded: (viewer?.getAttribute('data-loaded-tunnel-segments') ?? '').split(',')
-        .filter(Boolean).map(Number), focused: focus === null ? null : Number(focus) }
+        .filter(Boolean).map(Number), visible: getVisibleTunnelSegmentIndices(), focused: focus === null ? null : Number(focus) }
     })
   }
   if (['alternating-support', 'support-handover'].includes(scenario)) {
@@ -476,7 +477,8 @@ try {
         (!snapshot.assemblyInfoText?.includes('YK1+321') || !snapshot.assemblyInfoText?.includes('YK1+371') ||
          !snapshot.assemblyBottomText?.includes('50 个断面'))) failures.push('二维场景信息缺少实际支护范围或断面数量')
     if (scenario === 'modeler-support' &&
-        (snapshot.tunnelSegments?.focused !== 0 || snapshot.tunnelSegments.loaded.some(index => index !== 0))) {
+        (snapshot.tunnelSegments?.focused !== 0 || !snapshot.tunnelSegments.loaded.includes(0) ||
+          JSON.stringify(snapshot.tunnelSegments.visible) !== '[0]')) {
       failures.push(`目标里程应聚焦 tunnel000，实际 ${JSON.stringify(snapshot.tunnelSegments)}`)
     }
     if (!snapshot.cesiumCanvasCount) failures.push('Cesium 画布不存在')

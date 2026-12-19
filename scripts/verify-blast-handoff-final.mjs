@@ -14,12 +14,24 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport })
   const assets = new Set()
+  const tunnelAssets = new Set()
+  const tunnelRequests = new Map()
   page.on('pageerror', error => report.pageErrors.push(error.message))
   page.on('response', response => {
     const path = new URL(response.url()).pathname
     if (response.ok() && path.startsWith('/data/ventilation/')) assets.add(path)
+    if (response.ok() && (path.startsWith('/data/tunnel/resident/') || path.startsWith('/data/tunnel/optimized/'))) tunnelAssets.add(path)
+    if (response.ok() && path.startsWith('/data/tunnel/resident/') && path.endsWith('.glb')) {
+      tunnelRequests.set(path, (tunnelRequests.get(path) ?? 0) + 1)
+    }
   })
   await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => document.querySelector('[data-loaded-tunnel-segments]')
+    ?.getAttribute('data-loaded-tunnel-segments')?.split(',').filter(Boolean).length === 17, undefined, { timeout: 180000 })
+  await page.evaluate(async () => {
+    const { getLoadedTunnelSegmentIndices, getTunnelGlbSegment } = await import('/src/utils/Common/DrawLine.ts')
+    window.residentTunnelModels = getLoadedTunnelSegmentIndices().map(index => getTunnelGlbSegment(index))
+  })
   await page.locator('.agent-fab').click()
   const messages = page.locator('.agent-messages .msg-row.assistant .msg-bubble')
   const input = page.locator('.agent-input')
@@ -69,6 +81,8 @@ try {
   await messages.first().waitFor({ timeout: 90000 })
   const brief = await messages.first().innerText()
   report.brief = brief
+  assert.match(brief, /装渣扬尘.*[\s\S]*停装外运/)
+  assert.match(await chat('恢复通风判读前画面'), /已恢复/)
   const diagnostic = await page.evaluate(async () => {
     const { constructionReview } = await import('/src/platform/tasks/ConstructionReview.ts')
     const { getTaskWorkflowController } = await import('/src/platform/tasks/TaskWorkflowBridge.ts')
@@ -170,6 +184,16 @@ try {
     }
   }, windRead.wind)
   report.finalScene = finalScene
+  const optimized = JSON.parse(await readFile('public/data/tunnel/resident/packing.json', 'utf8')).segments[5]
+  const tunnelMemory = await page.evaluate(() => {
+    const { shell } = window.beforeHandoff
+    return { triangles: shell.statistics.trianglesLength, geometryBytes: shell.statistics.geometryByteLength,
+      textureBytes: shell.statistics.texturesByteLength }
+  })
+  assert.equal(tunnelMemory.triangles, optimized.triangles)
+  assert.equal(tunnelMemory.geometryBytes, optimized.geometryBytes)
+  assert(tunnelAssets.has('/data/tunnel/resident/tunnel005.glb') && tunnelAssets.has('/data/tunnel/optimized/concrete-4k.jpg'))
+  report.tunnelOptimization = { ...tunnelMemory, requestedAssets: [...tunnelAssets].sort() }
   assert(finalScene.sameTask && finalScene.sameReview && finalScene.sameCanvas && finalScene.sameCharts)
   assert(finalScene.models.every(model => model.ready && model.shown), JSON.stringify(finalScene.models))
   assert(Math.abs(finalScene.axialStation - 3894.92) < 1e-6)
@@ -557,6 +581,124 @@ try {
     earlierWindow, sharedPointSelected: true, retainedWindow: true, invalidStationPreservedViewport: true,
     overviewRestored: true, returnedToCooling: true }
 
+  const visualGoalStatus = page.getByTestId('air-visual-goal')
+  const setFrame = (caseId) => read('review_blast_air', {
+    mode: 'return-air', pollutant: 'co', caseId, seconds: 420, chartView: 'time',
+  })
+  const originalFrame = await setFrame('baseline')
+  assert(originalFrame.ok)
+  const originalPose = await sectionPose()
+  const originalSection = await readSection()
+  const shellWindow = () => page.evaluate(() => {
+    const { shell } = window.beforeHandoff
+    return { alpha: shell.color.alpha, opaque: shell.customShader?.translucencyMode === window.Cesium.CustomShaderTranslucencyMode.OPAQUE,
+      corners: shell.clippingPolygons?.get(0).positions.map(point => [point.x, point.y, point.z]) }
+  })
+  const originalWindow = await shellWindow()
+  const rockLayers = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { primitives } = viewerService.require().scene
+    return Array.from({ length: primitives.length }, (_, i) => primitives.get(i)).filter(layer =>
+      layer instanceof window.Cesium.PrimitiveCollection && layer.length === 2 &&
+      layer.get(0).appearance?.material?.type === 'ExcavationCutawayRock').map(layer => ({
+        visible: layer.show, original: layer === window.handoffRockLayer,
+        halvesShown: [0, 1].filter(index => layer.get(index).show).length,
+      }))
+  })
+  const assertVisualTunnel = async visual => {
+    assert(visual.section.start < visual.range.start && visual.section.end > visual.range.end)
+    assert.notEqual(visual.section.rockVisible, false)
+    const context = await readSection()
+    assert(context.sameShell && context.shellShown && context.basePlanesRetained && !context.rockVisible)
+    assert.equal(context.localWindows, 1)
+    const rocks = await rockLayers()
+    assert.equal(rocks.length, 2)
+    assert(rocks.some(rock => rock.visible && !rock.original && rock.halvesShown === 1))
+    assert(rocks.some(rock => !rock.visible && rock.original))
+    const window = await shellWindow()
+    assert.equal(window.alpha, 1)
+    assert.equal(window.opaque, true)
+    assert.notDeepEqual(window.corners, originalWindow.corners)
+    return { ...context, ...window, rocks }
+  }
+  const originalChart = page.locator('[data-ventilation-owner="ventilation.return-air-comparison"]')
+  assert.match(await chat('核对送风布置'), /送风布置.*风筒出口和掌子面/)
+  assert.match(await visualGoalStatus.innerText(), /送风布置/)
+  const supplyVisual = await read('review_blast_air', { mode: 'inspect', visualGoal: 'supply-layout' })
+  assert.equal(supplyVisual.visual.strategy, 'equipment-and-outlet')
+  assert(supplyVisual.visual.after.every(anchor => anchor.inView), JSON.stringify(supplyVisual.visual))
+  assert.equal(supplyVisual.visual.reframed, false)
+  const supplyTunnel = await assertVisualTunnel(supplyVisual.visual)
+  assert.equal(await charts.filter({ visible: true }).count(), 2)
+  await page.screenshot({ path: output + '/visual-goal-supply-layout.png' })
+  await page.evaluate(async range => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const { chainageService } = await import('/src/platform/coordinates/ChainageService.ts')
+    const { fitTaskCameraToViewport } = await import('/src/platform/tasks/TaskViewport.ts')
+    const { captureReviewCamera } = await import('/src/platform/tasks/ConstructionReviewScene.ts')
+    const viewer = viewerService.require()
+    const C = window.Cesium
+    window.restoreSupplyDetail = captureReviewCamera(viewer)
+    const outline = [range.start, range.end].flatMap(at => {
+      const station = chainageService.positionAt(at)
+      return [0, 10].map(height => C.Cartesian3.fromDegrees(station.longitude, station.latitude, station.height + height))
+    })
+    const sphere = C.BoundingSphere.fromPoints(outline)
+    const station = chainageService.positionWithHeadingAt((range.start + range.end) / 2)
+    viewer.camera.viewBoundingSphere(sphere, new C.HeadingPitchRange(station.heading + 1.1, -.28, sphere.radius * 3.5))
+    viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
+    fitTaskCameraToViewport(viewer, sphere, outline)
+  }, supplyVisual.visual.range)
+  await page.waitForTimeout(250)
+  await page.screenshot({ path: output + '/visual-goal-supply-detail.png' })
+  await page.evaluate(() => window.restoreSupplyDetail())
+  assert.match(await chat('判读当前回风浓度影响范围'), /420 秒、40 m³\/s 的超参考线采样区/)
+  assert.match(await visualGoalStatus.innerText(), /回风浓度/)
+  const impact = await read('review_blast_air', { mode: 'inspect', visualGoal: 'concentration-impact' })
+  const visualBoundaryCount = () => page.evaluate(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    return viewerService.require().entities.values.filter(entity => entity.name === '回风判读区段边界').length
+  })
+  assert.equal(await visualBoundaryCount(), 2)
+  await page.waitForFunction(async () => {
+    const { viewerService } = await import('/src/platform/viewer/ViewerService.ts')
+    const viewer = viewerService.require()
+    const markers = viewer.entities.values.filter(entity => entity.name === '回风判读区段边界')
+    return markers.length === 2 && markers.every(marker => marker.label.show?.getValue(viewer.clock.currentTime) !== false)
+  })
+  assert.equal(impact.visual.strategy, 'above-reference-segment')
+  assert.equal(impact.visual.reading.chartView, 'profile')
+  assert.equal(impact.taskId, finalScene.taskId)
+  assert(impact.visual.after.every(anchor => anchor.inView), JSON.stringify(impact.visual))
+  assert.match(await originalChart.getAttribute('data-air-reading'), /CO · t=420 s.*40 m³\/s/)
+  assert.equal(impact.visual.reading.chainage, originalFrame.state.chainage)
+  const impactTunnel = await assertVisualTunnel(impact.visual)
+  assert.notDeepEqual(impactTunnel.corners, supplyTunnel.corners)
+  await page.screenshot({ path: output + '/visual-goal-concentration.png' })
+  assert.match(await chat('恢复通风判读前画面'), /已恢复通风判读前的机位与图层/)
+  await visualGoalStatus.waitFor({ state: 'detached' })
+  assert.equal(await visualBoundaryCount(), 0)
+  assert((await sectionPose()).every((value, i) => Math.abs(value - originalPose[i]) < 1e-7))
+  assert.equal((await read('review_blast_air', { mode: 'inspect' })).state.chartView, 'time')
+  assert.deepEqual(await readSection(), originalSection)
+  assert.deepEqual(await shellWindow(), originalWindow)
+  assert.deepEqual(await rockLayers(), [{ visible: true, original: true, halvesShown: 1 }])
+  assert((await setFrame('increased')).ok)
+  const noAboveReference = await read('review_blast_air', { mode: 'inspect', visualGoal: 'concentration-impact' })
+  assert.equal(noAboveReference.visual.strategy, 'sample-profile')
+  assert.equal(noAboveReference.visual.reading.seconds, 420)
+  assert.equal(noAboveReference.visual.reading.caseId, 'increased')
+  assert.equal(noAboveReference.visual.reading.aboveReferenceM.length, 0)
+  assert.equal(await visualBoundaryCount(), 2)
+  const fullTunnel = await assertVisualTunnel(noAboveReference.visual)
+  assert.equal(await charts.filter({ visible: true }).count(), 2)
+  assert.equal((await read('review_blast_air', { mode: 'inspect', visualGoal: 'restore' })).visual.restored, true)
+  assert.equal(await visualBoundaryCount(), 0)
+  assert.deepEqual(await shellWindow(), originalWindow)
+  assert.deepEqual(await rockLayers(), [{ visible: true, original: true, halvesShown: 1 }])
+  report.visualGoals = { supply: supplyVisual.visual, impact: impact.visual, noAboveReference: noAboveReference.visual,
+    supplyTunnel, impactTunnel, fullTunnel, restoredCameraAndChart: true }
+
   await chat('复位当前任务场景，释放本次任务模型并恢复主场景。')
   await panel.waitFor({ state: 'detached' })
   assert.equal(await charts.count(), 0)
@@ -576,6 +718,15 @@ try {
       objectsGone: view.entities.values.every(entity => !['出渣计划路线', '冷水机组', '架空送风筒示意'].includes(entity.name)),
     }
   })
+  const residency = await page.evaluate(async () => {
+    const { getLoadedTunnelSegmentIndices, getVisibleTunnelSegmentIndices, getTunnelGlbSegment } = await import('/src/utils/Common/DrawLine.ts')
+    return { loaded: getLoadedTunnelSegmentIndices(), visible: getVisibleTunnelSegmentIndices(),
+      same: window.residentTunnelModels.every((model, index) => model === getTunnelGlbSegment(index)) }
+  })
+  assert(residency.same && residency.loaded.length === 17 && residency.visible.length === 17)
+  assert.equal(tunnelRequests.size, 17)
+  assert([...tunnelRequests.values()].every(count => count === 1))
+  report.residentTunnel = residency
   assert(Object.values(released).every(Boolean), JSON.stringify(released))
   report.released = released
   if (process.env.ACCEPTANCE_FINAL_FAILURE === '1') {

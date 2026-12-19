@@ -1,15 +1,17 @@
 import * as C from 'cesium'
 import { readonly, shallowReadonly, shallowRef } from 'vue'
 import { chainageService } from '@/platform/coordinates/ChainageService'
-import { bindCoReviewChart, getVentilationCoData, openBlastThermalChart } from '@/modules/ventilation/resources'
+import { bindCoReviewChart, getVentilationCoData, openBlastThermalChart, openAirSpatialProfileChart, openMuckingDustChart } from '@/modules/ventilation/resources'
+import { muckingDustProfile, dustValue, type MuckingDustProfile } from '@/modules/dispatch/mucking-dust'
 import { CO_REVIEW_SOURCE, THERMAL_REVIEW_SOURCE, rightBoreCoReview, rightBoreThermalReview } from '@/modules/ventilation/air-review-data'
 import { installCoolingStation } from '@/modules/ventilation/cooling-station'
 import { thermalSnapshotCatalog } from '@/modules/ventilation/thermal-catalog'
-import { createThermalPoints, type CfdData } from '@/views/ventilation-module/cesiumVentilation'
+import { createThermalPoints, temperatureColor, type CfdData } from '@/views/ventilation-module/cesiumVentilation'
 import { captureVentilationFrame, VENTILATION_COMBINATION_RANGE_YK } from '@/views/ventilation-module/spatialFrame'
 import { getDesignRockGradeSegments, getFocusedTunnelSegment, getTunnelGlbSegment } from '@/utils/Common/DrawLine'
 import { markTaskStationCamera } from './TaskCameraView'
-import { fitTaskCameraToViewport } from './TaskViewport'
+import { fitTaskCameraToViewport, readTaskViewport } from './TaskViewport'
+import { captureReviewCamera } from './ConstructionReviewScene'
 import { createTaskReviewOrbit } from './TaskReviewOrbit'
 import type { AirReviewLabels, ReviewLabelLayout } from './ConstructionReviewLabelLayout'
 import { COOLING_COMPARISON_SOURCE, installCoolingComparison } from '@/modules/ventilation/cooling-comparison'
@@ -23,10 +25,15 @@ import { blastRockExtent, installBlastRockCutaway } from './ExcavationRockCutawa
 import { hasTaskTunnelSection, showHandoffTunnelSection } from './TaskTunnelSection'
 import { selectLocalAirWindow, type LocalAirWindow } from '@/modules/ventilation/local-air-window'
 import { installLocalAirPresentation } from '@/modules/ventilation/local-air-presentation'
+import { buildAirSpatialProfile, preferredAirBand, airBandAt, summarizeAirBand, type AirProfileBand, type AirSpatialProfile } from '@/modules/ventilation/air-spatial-profile'
+import { createScreenSpaceEventHandler } from '@/platform/input/ScreenSpaceEventRegistry'
+import { currentMuckingReview } from './MuckingReview'
+import { blastAirVisualGoals, selectConcentrationScope, selectCoolingScope, selectDispatchScope, type ActiveAirVisualGoal, type BlastAirVisualGoal, type AirRange } from './BlastAirVisualGoals'
 
 export type AirMode = 'co' | 'temperature' | 'cooling' | 'return-air'
 export const airCameraTargets = ['reading', 'device', 'peak', 'duct', 'high-zone', 'overview', 'supply-route', 'supply-fan', 'jet-fan', 'blast-cloud', 'wind-field', 'thermal-field', 'tunnel-section', 'local-air-window'] as const
 export type AirCameraTarget = typeof airCameraTargets[number]
+export { blastAirVisualGoals, type BlastAirVisualGoal } from './BlastAirVisualGoals'
 type ReturnState = ReturnType<ReturnType<typeof installReturnAirComparison>['apply']>
 type CoolingState = ReturnType<ReturnType<typeof installCoolingComparison>['apply']>
 type AirReviewState =
@@ -110,6 +117,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   const tunnelSection = shallowRef<{ start: number; end: number; grade?: string; rockVisible?: false }>()
   let section: ReturnType<typeof showHandoffTunnelSection> | undefined
   let surroundingRock: ReturnType<typeof installBlastRockCutaway> | undefined
+  let focusedRock: ReturnType<typeof installBlastRockCutaway> | undefined
   let sectionView: 'combined' | 'tunnel-only' | 'closed' = 'combined'
   let cooling: ReturnType<typeof installCoolingStation> | undefined
   let thermalChart: ReturnType<typeof openBlastThermalChart> | undefined
@@ -126,7 +134,21 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   let windRequest: AbortController | undefined
   let windLoading: Promise<void> | undefined
   let windFocus: WindFocusMode = 'overview'
-  const fieldFocus = shallowRef<'context' | 'wind' | 'thermal' | 'section'>('context')
+  const fieldFocus = shallowRef<'context' | 'wind' | 'thermal' | 'section' | ActiveAirVisualGoal>('context')
+  let restoreVisualPresentation: ((restorePosition: boolean) => void) | undefined
+  let restoreVisualReadings: (() => void) | undefined
+  let restoreVisualCamera: (() => void) | undefined
+  let visualReturnApplied = false
+  let visualCoolingApplied = false
+  let visualTunnelShader: C.CustomShader | undefined
+  const visualMarkers: C.Entity[] = []
+  let spatialPresentation: {
+    profile: AirSpatialProfile; selected: AirProfileBand; seconds?: number; chart: ReturnType<typeof openAirSpatialProfileChart>
+    pick: ReturnType<typeof createScreenSpaceEventHandler>; marker: C.Entity
+  } | undefined
+  let restoreRouteEmphasis: (() => void) | undefined
+  const dustReading = shallowRef<MuckingDustProfile>()
+  const profileReading = shallowRef<{ kind: AirSpatialProfile['kind']; band: ReturnType<typeof summarizeAirBand>; seconds?: number; count: number }>()
   let cloudStyle: { model: C.Model; original: C.CustomShader | undefined; applied: C.CustomShader } | undefined
   let fanAnnotation: C.Entity | undefined
   let returnSelection: ReturnAirSelection = { pollutant: 'co', caseId: 'baseline', seconds: 420, chainage: faceChainage - 257.5, chartView: 'time' }
@@ -149,19 +171,30 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   function clearTunnelSectionPresentation() {
     section = undefined
     surroundingRock?.setVisible(false)
+    focusedRock?.dispose()
+    focusedRock = undefined
     tunnelSection.value = undefined
     restoreSectionFieldContext()
   }
 
-  function openTunnelSection(showRock = true) {
+  function openTunnelSection(showRock = true, range = sectionRange) {
     if (closed || stage !== 'handoff') throw Error('请先进入出渣交接，查看围岩与隧道侧剖')
+    if (tunnelSection.value && (tunnelSection.value.start !== range.start || tunnelSection.value.end !== range.end)) {
+      closeTunnelSection()
+    }
     const current = hasTaskTunnelSection(viewer) ? section : undefined
-    const next = current ?? showHandoffTunnelSection(viewer, sectionRange, shellLateralOffset, clearTunnelSectionPresentation)
+    const next = current ?? showHandoffTunnelSection(viewer, range, shellLateralOffset, clearTunnelSectionPresentation)
     try {
-      if (showRock) surroundingRock ??= installBlastRockCutaway(viewer, sectionRange, next.frame, shellLateralOffset)
-      surroundingRock?.setVisible(showRock)
+      if (range.start === sectionRange.start && range.end === sectionRange.end) {
+        if (showRock) surroundingRock ??= installBlastRockCutaway(viewer, sectionRange, next.frame, shellLateralOffset)
+        surroundingRock?.setVisible(showRock)
+      } else {
+        surroundingRock?.setVisible(false)
+        if (showRock) focusedRock ??= installBlastRockCutaway(viewer, range, next.frame, shellLateralOffset)
+        focusedRock?.setVisible(showRock)
+      }
       section = next
-      tunnelSection.value = { ...sectionRange, grade: getDesignRockGradeSegments().find(item => item.modelIndex === segment)?.grade,
+      tunnelSection.value = { ...range, grade: getDesignRockGradeSegments().find(item => item.modelIndex === segment)?.grade,
         ...(showRock ? {} : { rockVisible: false }) }
       return tunnelSection.value
     } catch (error) {
@@ -197,10 +230,16 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     const focus = stage === 'blast' ? undefined : state.value?.mode
     const final = stage === 'handoff'
     const coVisible = final ? concentrationPlot === 'co' || !returnAir : focus === 'co'
-    const localAirVisible = final && temperaturePlot === 'local-air-window' && !!localAir
-    const tempVisible = final ? !localAirVisible && (temperaturePlot === 'temperature' || !comparison) : focus === 'temperature'
-    profile.show = focus === 'co' || (final && coVisible && !!observations.co)
-    peakPin.show = focus === 'co'
+    const visualFocus = blastAirVisualGoals.some(goal => fieldFocus.value === goal)
+    const spatialPlot = final && (!!spatialPresentation || !!dustReading.value)
+    const localAirVisible = final && !spatialPlot && temperaturePlot === 'local-air-window' && !!localAir
+    const tempVisible = final ? !spatialPlot && !localAirVisible && (temperaturePlot === 'temperature' || !comparison) : focus === 'temperature'
+    const windGoal = fieldFocus.value === 'wind-coverage'
+    const thermalGoal = fieldFocus.value === 'thermal-distribution'
+    const coolingGoal = fieldFocus.value === 'cooling-effect'
+    const returnGoal = fieldFocus.value === 'concentration-impact' || fieldFocus.value === 'dispatch-route'
+    profile.show = !visualFocus && (focus === 'co' || (final && coVisible && !!observations.co))
+    peakPin.show = !visualFocus && focus === 'co'
     for (const marker of markers) {
       marker.pixelSize = final && focus !== 'co' ? 5 : 11
       marker.color = marker.color.withAlpha(final && focus !== 'co' ? .48 : 1)
@@ -210,12 +249,13 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     cooling?.setVisible(final || focus === 'temperature' || focus === 'cooling')
     thermalChart?.setVisible(tempVisible)
     thermalChart?.setReviewSlot(final ? 'temperature' : undefined)
-    const thermalVisible = (final || focus === 'temperature') && !localAirVisible &&
-      fieldFocus.value !== 'wind' && fieldFocus.value !== 'section'
+    const thermalVisible = thermalGoal || (final || focus === 'temperature') && !localAirVisible &&
+      fieldFocus.value !== 'wind' && fieldFocus.value !== 'section' && !visualFocus
     if (thermalPoints) thermalPoints.show = thermalVisible
-    comparison?.setVisible(final || focus === 'cooling', final ? !tempVisible && !localAirVisible : focus === 'cooling', final)
-    returnAir?.setVisible(final || focus === 'return-air', final ? !coVisible : focus === 'return-air', final)
-    windField?.setPresentation(stage !== 'blast' && fieldFocus.value !== 'thermal' && fieldFocus.value !== 'section', windFocus, fieldFocus.value === 'wind')
+    comparison?.setVisible(final || focus === 'cooling', final ? !spatialPlot && !tempVisible && !localAirVisible : focus === 'cooling', final,
+      { samples: !visualFocus || coolingGoal, emphasize: coolingGoal })
+    returnAir?.setVisible((!visualFocus || returnGoal) && (final || focus === 'return-air'), final ? !coVisible : focus === 'return-air', final)
+    windField?.setPresentation(windGoal || !visualFocus && stage !== 'blast' && fieldFocus.value !== 'thermal' && fieldFocus.value !== 'section', windFocus, fieldFocus.value === 'wind' || windGoal)
     localAir?.setVisible(localAirVisible)
     observationState.value = { ...observations }
     labelLayout.schedule()
@@ -239,6 +279,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     return windLoading
   }
   function applyCo(seconds: number) {
+    clearVisualGoal(false)
     orbit.reset()
     const frame = frames.find(sample => sample.seconds === seconds)
     if (!frame) throw Error('请选择现有的 CO 模拟时间片')
@@ -310,6 +351,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
         ensureCoolingStation()
         thermalChart ??= openBlastThermalChart(series.seconds, series.celsius, time => {
           if (!linksEnabled) return
+          clearVisualGoal(false)
           stopThermalPlayback()
           void applyTemperature(nearest(thermalSeconds, time)).catch(error => { issue.value = String(error) })
         })
@@ -352,6 +394,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   }
 
   async function playThermal(start: number) {
+    clearVisualGoal(false)
     const first = thermalSeconds.indexOf(start)
     if (first < 0) throw Error('请选择现有的热场时间片')
     if (closed || stage === 'blast') throw Error('请先进入排烟与监测或出渣交接')
@@ -395,7 +438,13 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
       const source = coolingSource ?? await readJson(COOLING_COMPARISON_SOURCE, request.signal)
       if (closed || request.signal.aborted) return
       const next = comparison ?? installCoolingComparison(viewer, source, faceChainage, target => {
-        if (linksEnabled && (stage === 'handoff' || state.value?.mode === 'cooling')) void applyComparison(coolingTime, target).catch(error => { issue.value = String(error) })
+        if (!linksEnabled || (stage !== 'handoff' && state.value?.mode !== 'cooling')) return
+        if (fieldFocus.value === 'cooling-effect') {
+          try { applyVisualGoal('cooling-effect', target) } catch (error) { issue.value = String(error) }
+        } else {
+          clearVisualGoal(false)
+          void applyComparison(coolingTime, target).catch(error => { issue.value = String(error) })
+        }
       }, labelLayout)
       try {
         const result = next.apply(seconds, chainage ?? comparisonStation)
@@ -422,7 +471,15 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     }
   }
 
-  async function applyReturnAir(change: Partial<ReturnAirSelection>, focusStation = false) {
+  async function applyReturnAir(change: Partial<ReturnAirSelection>, focusStation = false, retainGoal = true) {
+    const activeGoal = fieldFocus.value
+    const goal = retainGoal && stage === 'handoff' && change.chartView !== 'time' && (
+      activeGoal === 'concentration-impact' || activeGoal === 'dispatch-route' && (!change.pollutant || change.pollutant === 'co'))
+      ? activeGoal : undefined
+    const displayed = goal === 'dispatch-route' && state.value?.mode === 'return-air'
+      ? { pollutant: state.value.pollutant, caseId: state.value.caseId, seconds: state.value.seconds, chainage: state.value.chainage } : undefined
+    const previousCamera = goal ? restoreVisualCamera : undefined
+    clearVisualGoal(false)
     orbit.reset()
     currentRequest?.abort()
     const request = new AbortController()
@@ -432,7 +489,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     try {
       const source = returnSource ?? await readJson(RETURN_AIR_SOURCE, request.signal)
       if (closed || request.signal.aborted) return
-      const selection = { ...returnSelection, ...change }
+      const selection = { ...returnSelection, ...displayed, ...change }
       const next = returnAir ?? installReturnAirComparison(viewer, source, faceChainage, (update, focus) => {
         if (linksEnabled && (stage === 'handoff' || state.value?.mode === 'return-air')) void applyReturnAir(update, focus).catch(error => { issue.value = String(error) })
       }, labelLayout)
@@ -452,7 +509,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
         if (returnAir !== next) next.dispose()
         throw error
       }
-      if (focusStation) locate('reading')
+      if (focusStation && !goal) locate('reading')
     } catch (error) {
       if (!closed && !request.signal.aborted) throw error
     } finally {
@@ -461,6 +518,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
         pending.value = false
       }
     }
+    if (goal && !closed && !request.signal.aborted && !pending.value) applyVisualGoal(goal, undefined, previousCamera)
   }
 
   function cameraTarget(target: AirCameraTarget): { sphere: C.BoundingSphere; heading: number; outline?: readonly C.Cartesian3[] } {
@@ -489,9 +547,9 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
       const tunnelOnly = sectionTarget && tunnelSection.value?.rockVisible === false
       const wholeSection = sectionTarget && !tunnelOnly
       const heat = target === 'thermal-field'
-      const start = wholeSection ? sectionRange.start : target === 'wind-field' ? windField!.reading.displayRange.start
+      const start = wholeSection ? tunnelSection.value?.start ?? sectionRange.start : target === 'wind-field' ? windField!.reading.displayRange.start
         : faceChainage - (target === 'supply-route' || heat ? 108 : tunnelOnly ? 96 : 46)
-      const end = wholeSection ? sectionRange.end : faceChainage + (tunnelOnly ? 13 : 1)
+      const end = wholeSection ? tunnelSection.value?.end ?? sectionRange.end : faceChainage + (tunnelOnly ? 13 : 1)
       const middle = (start + end) / 2
       const sides = wholeSection ? [-blastRockExtent.halfWidth, blastRockExtent.halfWidth] : [-6, 6]
       const heights = wholeSection ? [1.5 - blastRockExtent.below, 1.5 + blastRockExtent.above]
@@ -551,9 +609,15 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
       fanAnnotation = currentFanAnnotation
       if (fanAnnotation) labelLayout.track(fanAnnotation, true)
     }
-    const labels = focus === 'section' ? /风筒出口|出渣车辆/ : focus === 'wind' ? /风筒出口|轴流风机|射流风机/ : /风筒出口|制冷站/
+    const labels = focus === 'supply-layout' ? /风筒|轴流风机|掌子面|爆后点云/
+      : focus === 'concentration-impact' ? /回风|CO|NO₂|粉尘/
+      : focus === 'dispatch-route' ? /出渣车辆|回风|CO|掌子面/
+      : focus === 'mucking-dust' ? /风筒出口/
+      : focus === 'cooling-effect' ? /制冷站|冷却|风筒出口|仅通风|通风加制冷/
+      : focus === 'thermal-distribution' ? /风筒出口|制冷站|掌子面/
+      : focus === 'section' ? /风筒出口|出渣车辆/ : focus === 'wind' || focus === 'wind-coverage' ? /风筒出口|轴流风机|射流风机|掌子面/ : /风筒出口|制冷站/
     layout?.setContextFilter(focus === 'context' ? undefined :
-      entity => labels.test(entity.label?.text?.getValue(viewer.clock.currentTime) ?? ''))
+      entity => visualMarkers.includes(entity) || labels.test(entity.label?.text?.getValue(viewer.clock.currentTime) ?? ''))
     const model: C.Model | undefined = getBlastModel() ?? undefined
     if (cloudStyle && (focus === 'context' || model !== cloudStyle.model || model.customShader !== cloudStyle.applied)) {
       const { model: styled, original, applied } = cloudStyle
@@ -577,6 +641,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   }
 
   function presentAirAtCameraTarget(target: AirCameraTarget) {
+    clearVisualGoal(false)
     if (target !== 'thermal-field') stopThermalPlayback()
     if (target !== 'wind-field') windFocus = 'overview'
     const tunnelOnly = target === 'tunnel-section' && tunnelSection.value?.rockVisible === false
@@ -594,6 +659,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
   }
 
   function locate(target: AirCameraTarget = 'reading') {
+    clearVisualGoal(false)
     orbit.reset()
     const { sphere, heading, outline } = cameraTarget(target)
     if (target === 'overview' && stage === 'handoff') {
@@ -610,14 +676,434 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     viewer.scene.requestRender()
   }
 
+  function clearVisualGoal(restorePosition: boolean) {
+    const restore = restoreVisualPresentation
+    restoreVisualPresentation = undefined
+    clearGoalEmphasis()
+    restore?.(restorePosition)
+    restoreVisualReadings = undefined
+    restoreVisualCamera = undefined
+    return Boolean(restore)
+  }
+
+  function clearVisualMarkers() {
+    for (const marker of visualMarkers.splice(0)) {
+      labelLayout.untrack(marker)
+      if (!viewer.isDestroyed()) viewer.entities.remove(marker)
+    }
+  }
+
+  function clearGoalEmphasis() {
+    if (spatialPresentation) {
+      spatialPresentation.chart.dispose()
+      spatialPresentation.pick.destroy()
+      if (spatialPresentation.profile.kind === 'wind') windField?.setSampleSelection()
+      else if (thermalPoints && !thermalPoints.isDestroyed()) {
+        for (let i = 0; i < thermalPoints.length; i++) {
+          const point = thermalPoints.get(i)
+          point.show = true
+          point.color = temperatureColor(point.id.temperature, .78)
+          point.pixelSize = 4
+          point.outlineWidth = 0
+        }
+      }
+      spatialPresentation = undefined
+      profileReading.value = undefined
+    }
+    restoreRouteEmphasis?.()
+    restoreRouteEmphasis = undefined
+    clearVisualMarkers()
+  }
+
+  function atChainage(chainage: number, height = 2) {
+    const station = chainageService.positionWithHeadingAt(chainage)
+    if (!station) throw Error('判读范围超出当前中线')
+    return C.Cartesian3.fromDegrees(station.longitude, station.latitude, station.height + height)
+  }
+
+  const referenceColor = C.Color.fromCssColorString('#a5d9e9')
+  const targetColor = C.Color.fromCssColorString('#ffd086')
+  function visualMarker(name: string, text: string, position: C.Cartesian3, color = referenceColor, point = true) {
+    const marker = viewer.entities.add({ name, position,
+      point: point ? { pixelSize: 8, color, outlineColor: C.Color.BLACK, outlineWidth: 1.5, disableDepthTestDistance: Infinity } : undefined,
+      label: { text, font: '600 12px Microsoft YaHei', fillColor: color, showBackground: true,
+        backgroundColor: C.Color.fromCssColorString('#102433').withAlpha(.9), pixelOffset: new C.Cartesian2(0, -17), disableDepthTestDistance: Infinity },
+    })
+    visualMarkers.push(marker)
+    labelLayout.track(marker, false, position)
+    return marker
+  }
+
+  function markRange(name: string, range: AirRange, color = referenceColor, prefix = '') {
+    for (const [index, chainage] of [range.start, range.end].entries()) {
+      visualMarker(name, `${prefix}${chainageService.format(chainage)} · ${index === 0 ? '起点' : '终点'}`, atChainage(chainage), color)
+    }
+  }
+
+  function selectProfileBand(band: AirProfileBand) {
+    const current = spatialPresentation
+    if (!current) return
+    current.selected = band
+    current.chart.mark(band, current.seconds)
+    const indices = new Set(band.indices)
+    if (current.profile.kind === 'wind') windField?.setSampleSelection(indices)
+    else if (thermalPoints) {
+      const covered = new Set(current.profile.bands.flatMap(item => item.indices))
+      for (let i = 0; i < thermalPoints.length; i++) {
+        const point = thermalPoints.get(i)
+        const selected = indices.has(point.id.index)
+        point.show = covered.has(point.id.index)
+        point.color = temperatureColor(point.id.temperature, selected ? .95 : .22)
+        point.pixelSize = selected ? 6 : 3
+        point.outlineWidth = selected ? 1 : 0
+        point.outlineColor = targetColor
+      }
+    }
+    const position = atChainage(band.center, 3.5)
+    current.marker.position = new C.ConstantPositionProperty(position)
+    current.marker.label!.text = new C.ConstantProperty(`${chainageService.format(band.start)}–${chainageService.format(band.end)} · ${band.mean.toFixed(2)} ${current.profile.kind === 'wind' ? 'm/s' : '°C'}`)
+    labelLayout.untrack(current.marker)
+    labelLayout.track(current.marker, false, position)
+    profileReading.value = { kind: current.profile.kind, band: summarizeAirBand(band), seconds: current.seconds, count: current.profile.count }
+    labelLayout.schedule()
+    viewer.scene.requestRender()
+  }
+
+  function installSpatialPresentation(profile: AirSpatialProfile, band: AirProfileBand, seconds?: number) {
+    const chart = openAirSpatialProfileChart(profile, coordinate => {
+      if (linksEnabled && spatialPresentation?.profile === profile) selectProfileBand(airBandAt(profile, coordinate))
+    })
+    try {
+      const marker = visualMarker('风温判读采样段', '', atChainage(band.center, 3.5), targetColor)
+      const pick = createScreenSpaceEventHandler('task.air-spatial-profile-pick', viewer.canvas)
+      pick.setInputAction(({ position }: { position: C.Cartesian2 }) => {
+        if (!linksEnabled || spatialPresentation?.profile !== profile) return
+        const sample = viewer.scene.drillPick(position, 8).find(hit => profile.kind === 'wind'
+          ? hit.id?.kind === 'blast-steady-wind-sample' : hit.id?.kind === 'thermal')?.id
+        const sourceIndex = profile.kind === 'wind' ? sample?.sourceIndex : sample?.index
+        const selected = profile.bands.find(item => item.indices.includes(sourceIndex))
+        if (selected) selectProfileBand(selected)
+      }, C.ScreenSpaceEventType.LEFT_CLICK)
+      spatialPresentation = { profile, selected: band, seconds, chart, pick, marker }
+      selectProfileBand(band)
+    } catch (error) {
+      if (!spatialPresentation) chart.dispose()
+      throw error
+    }
+  }
+
+  function showDust(profile: MuckingDustProfile, preview: (value?: MuckingDustProfile) => void) {
+    const { samples, caseId, atTruck, flow, seconds, truck, loader, peak } = profile
+    let chart: ReturnType<typeof openMuckingDustChart> | undefined
+    restoreRouteEmphasis = () => {
+      chart?.dispose()
+      dustReading.value = undefined
+      preview()
+    }
+    preview(profile)
+    dustReading.value = profile
+    const palette = ['#527080', '#66bcce', '#72e1d4', '#ffd186', '#ff9262']
+    for (const [i, s] of samples.entries()) {
+      const prev = samples[i - 1]
+      if (!prev) continue
+      const color = C.Color.fromCssColorString(palette[Math.min(4, Math.ceil((prev[caseId] + s[caseId]) * .98))]!)
+      visualMarkers.push(viewer.entities.add({ name: '演练路线扬尘增量', polyline: {
+        positions: [atChainage(prev.station, -1.35), atChainage(s.station, -1.35)],
+        width: 6, arcType: C.ArcType.NONE, material: color,
+      } }))
+    }
+    visualMarker('装渣演练源', seconds < 60 ? '装渣点 · 发尘中' : '装渣点 · 已停装', atChainage(loader, 1.4))
+    visualMarker('自卸车当前位置', `运渣车 · ${chainageService.format(truck)}`, atChainage(truck, 1.55))
+    const marker = visualMarker('扬尘增量读数', '', atChainage(peak.station, 3.5), targetColor)
+    function select(station: number) {
+      if (dustReading.value !== profile || !chart) return
+      const sample = samples.reduce((best, s) => Math.abs(s.station - station) < Math.abs(best.station - station) ? s : best)
+      const position = atChainage(sample.station, 3.5)
+      const caption = `${chainageService.format(sample.station)} · +${dustValue(sample[caseId])} mg/m³`
+      marker.position = new C.ConstantPositionProperty(position)
+      marker.label!.text = new C.ConstantProperty(caption)
+      labelLayout.untrack(marker)
+      labelLayout.track(marker, false, position)
+      chart.mark(sample.station, undefined, [{ start: atTruck.station - 1, end: atTruck.station + 1 }])
+      chart.setReadingCaption(`装渣起 ${seconds} s · ${flow[caseId]} m³/s · ${caption}`)
+      labelLayout.schedule()
+      viewer.scene.requestRender()
+    }
+    chart = openMuckingDustChart(profile, station => { if (linksEnabled) select(station) })
+    select(peak.station)
+  }
+
+  function planVisualGoal(goal: ActiveAirVisualGoal, requestedCoolingSite?: number, dust?: Partial<ReturnAirSelection>) {
+    const anchor = (label: string, role: 'target' | 'reference', position: C.Cartesian3) => ({ label, role, position })
+    if (goal === 'supply-layout') {
+      const fan = getActiveAxialFan(), hose = getActiveAxialFanDuct(), placement = getAxialFanPlacement()
+      const duct = observations.cooling?.duct
+      if (!fan?.ready || !fan.show || !hose?.ready || !hose.show || !comparison || !duct || !placement) {
+        throw Error('当前场景缺少已显示的送风机、风筒或出口参照')
+      }
+      return { goal, strategy: 'equipment-and-outlet' as const, range: { start: placement.chainage, end: faceChainage }, outlet: duct.end,
+        anchors: [anchor('送风机', 'target', fan.boundingSphere.center), anchor('风筒出口', 'target', comparison.outletCenter),
+          anchor('掌子面', 'reference', atChainage(faceChainage))] }
+    }
+    if (goal === 'concentration-impact') {
+      const reading = observations.pollutants?.[returnSelection.pollutant]
+      if (!reading || !returnAir) throw Error('请先查看该污染物的回风工况，再判读沿程分布')
+      const scope = selectConcentrationScope(reading.chainage, returnAir.sites, reading.aboveReferenceM ?? [])
+      return { goal, ...scope, reading, anchors: [
+        anchor(scope.zone ? '超参考线采样区起点' : '回风采样起点', 'reference', atChainage(scope.range.start)),
+        anchor(scope.zone ? '超参考线采样区终点' : '回风采样终点', 'reference', atChainage(scope.range.end)),
+      ] }
+    }
+    if (goal === 'wind-coverage' || goal === 'thermal-distribution') {
+      const wind = goal === 'wind-coverage'
+      const data = wind ? steadyCells : thermalField
+      const seconds = wind ? undefined : observations.temperature?.seconds
+      if (!data || (wind ? !windField : !thermalPoints || seconds === undefined)) throw Error('当前判读所需的风温源样点尚未就绪')
+      const profile = buildAirSpatialProfile(data, wind ? 'wind' : 'thermal', captureVentilationFrame(true).displayChainage,
+        { start: VENTILATION_COMBINATION_RANGE_YK.start, end: faceChainage })
+      const band = fieldFocus.value === goal && spatialPresentation
+        ? airBandAt(profile, spatialPresentation.selected.center) : preferredAirBand(profile)
+      return { goal, strategy: wind ? 'lowest-sample-mean-band' as const : 'highest-sample-mean-band' as const,
+        range: profile.range, profile, band, seconds, anchors: [
+          anchor('采样覆盖起点', 'reference', atChainage(profile.range.start)),
+          anchor(wind ? '低均值风速分组' : '高均值温度分组', 'target', atChainage(band.center, 3.5)),
+          ...(comparison ? [anchor('风筒出口', 'reference', comparison.outletCenter)] : []),
+          anchor('掌子面', 'reference', atChainage(faceChainage)),
+        ] }
+    }
+    if (goal === 'cooling-effect') {
+      const current = observations.cooling
+      if (!comparison || !cooling || !current) throw Error('请先加载同条件制冷对照及制冷站')
+      const selected = selectCoolingScope(comparison.profileAt(current.seconds), current.chainage, requestedCoolingSite)
+      const [coilStart, coilEnd] = current.inputs.coilRange
+      const range = { start: Math.min(current.station, coilStart, selected.selected), end: Math.max(coilEnd, current.duct.end, selected.selected) }
+      return { goal, ...selected, range, seconds: current.seconds, anchors: [
+        anchor('制冷站', 'target', cooling.center), anchor('对照采样站', 'target', comparison.centerAt(selected.selected)),
+        anchor('风筒出口', 'reference', comparison.outletCenter),
+      ] }
+    }
+    const co = observations.pollutants?.co
+    const dispatch = currentMuckingReview(taskId)
+    if (goal === 'mucking-dust') {
+      const ctx = dispatch?.visualContext()
+      // The two volume-flow inputs are shared across all pollutants in the return-air dataset.
+      const source = observations.pollutants?.dust ?? observations.pollutants?.co
+      if (!ctx || ctx.event !== 'handoff' || !source) throw Error('请先进入装运位置预演并加载粉尘风量对照')
+      const profile = muckingDustProfile(ctx.route, ctx.stations.truck, dust?.seconds ?? dustReading.value?.seconds ?? 45,
+        source.flow, dust?.caseId ?? dustReading.value?.caseId ?? source.caseId)
+      return { goal, strategy: 'loading-plume' as const, profile, preview: ctx.previewDust,
+        range: { start: ctx.route.start, end: faceChainage }, anchors: [
+          anchor('装渣点', 'target', ctx.positionAt(profile.loader)),
+          anchor('运渣车', 'target', ctx.positionAt(profile.truck)),
+          anchor('扬尘峰值', 'target', atChainage(profile.peak.station, 3.5)),
+          anchor('运输路线起点', 'reference', ctx.positionAt(ctx.route.start)),
+        ] }
+    }
+    if (!dispatch || !co || !returnAir || !co.aboveReferenceM) throw Error('请先加载出渣演练路线及当前 CO 参考线算例')
+    dispatch.updateAir(observations)
+    const context = dispatch.visualContext()
+    if (!context) throw Error('当前出渣演练路线未就绪')
+    const scope = selectDispatchScope(context.route, co.aboveReferenceM)
+    return { goal, ...scope, context, co, anchors: [
+      anchor('演练路线起点', 'reference', context.positionAt(context.route.start)),
+      anchor('演练路线终点', 'reference', context.positionAt(context.route.end)),
+      anchor('装载机', 'target', context.positionAt(context.stations.loader)),
+      anchor('自卸车', 'target', context.positionAt(context.stations.truck)),
+      ...(scope.gap ? [anchor('最近超参考线区边界', 'reference', atChainage(scope.gap.start === context.route.end ? scope.gap.end : scope.gap.start))] : []),
+    ] }
+  }
+
+  function applyVisualGoal(goal: BlastAirVisualGoal, requestedCoolingSite?: number, previousCamera?: () => void, dust?: Partial<ReturnAirSelection>) {
+    if (closed || stage !== 'handoff') throw Error('请在出渣交接的已装配场景中执行视觉判读')
+    if (pending.value) throw Error('通风数据正在切换，请待当前画面就绪')
+    if (goal === 'restore') return { goal, restored: clearVisualGoal(true) }
+    if (segment === null || !shell?.ready || shell.isDestroyed()) throw Error('当前隧道模型尚未就绪')
+    const plan = planVisualGoal(goal, requestedCoolingSite, dust)
+    const { range, anchors } = plan
+    // Extend the side opening beyond the readings so that its edges cannot screen the end points.
+    const contextRange = { start: Math.max(1116 + segment * 500, range.start - 12),
+      end: Math.min(9400, 1116 + (segment + 1) * 500, range.end + 12) }
+    const projectedAnchors = () => {
+      const safe = readTaskViewport(viewer)?.safe
+      return anchors.map(({ label, role, position }) => {
+        const pixel = C.SceneTransforms.worldToWindowCoordinates(viewer.scene, position)
+        const offset = C.Cartesian3.subtract(position, viewer.camera.positionWC, new C.Cartesian3())
+        const ahead = C.Cartesian3.dot(offset, viewer.camera.directionWC) > 0
+        return { label, role, inView: Boolean(ahead && safe && pixel && pixel.x >= safe.left && pixel.x <= safe.right &&
+          pixel.y >= safe.top && pixel.y <= safe.bottom) }
+      })
+    }
+    const savedFocus = fieldFocus.value
+    if (!restoreVisualPresentation) {
+      const restoreCamera = previousCamera ?? captureReviewCamera(viewer)
+      restoreVisualCamera = restoreCamera
+      const savedChart = concentrationPlot, savedTemperaturePlot = temperaturePlot, savedState = state.value, savedWind = windFocus
+      const savedSelection = returnSelection, savedCoolingTime = coolingTime, savedComparisonStation = comparisonStation
+      const savedSection = tunnelSection.value, savedWindPresentation = windField?.presentation
+      const savedShellShow = shell.show, savedShellColor = C.Color.clone(shell.color), savedShellShader = shell.customShader
+      restoreVisualReadings = () => {
+        if (visualReturnApplied) returnAir?.apply(savedSelection)
+        if (visualCoolingApplied) comparison?.apply(savedCoolingTime, savedComparisonStation)
+        visualReturnApplied = visualCoolingApplied = false
+        state.value = savedState
+        concentrationPlot = savedChart
+        temperaturePlot = savedTemperaturePlot
+        windFocus = savedWind
+      }
+      restoreVisualPresentation = restorePosition => {
+        if (!shell.isDestroyed()) {
+          shell.show = savedShellShow
+          if (shell.customShader === visualTunnelShader) shell.customShader = savedShellShader
+        }
+        visualTunnelShader?.destroy()
+        visualTunnelShader = undefined
+        if (closed || viewer.isDestroyed()) return
+        closeTunnelSection()
+        if (savedSection) openTunnelSection(savedSection.rockVisible !== false, savedSection)
+        shell.color = savedShellColor
+        restoreVisualReadings?.()
+        fieldFocus.value = savedFocus
+        applyFieldContext()
+        publishPresentation()
+        if (savedWindPresentation && windField) {
+          windField.setAnimation(savedWindPresentation.animated)
+          if (savedWindPresentation.streamlinePlayback !== 'idle') {
+            windField.setStreamlineAnimation(savedWindPresentation.streamlinePlayback === 'playing')
+            publishPresentation()
+          }
+        }
+        if (restorePosition) restoreCamera()
+      }
+    }
+
+    try {
+      stopThermalPlayback()
+      orbit.reset()
+      clearGoalEmphasis()
+      restoreVisualReadings?.()
+      fieldFocus.value = goal
+      // The rock and original tunnel wall share the side opening and longitudinal range.
+      const visibleSection = openTunnelSection(true, contextRange)
+      shell.show = true
+      shell.color = shell.color.withAlpha(1)
+      if (!visualTunnelShader) {
+        visualTunnelShader = new C.CustomShader({
+          translucencyMode: C.CustomShaderTranslucencyMode.OPAQUE,
+          fragmentShaderText: `void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+            material.diffuse = mix(material.diffuse, vec3(0.42, 0.45, 0.47), 0.30);
+            material.emissive += material.diffuse * 0.35;
+          }`,
+        })
+        shell.customShader = visualTunnelShader
+      }
+      if (plan.goal === 'concentration-impact') {
+        visualReturnApplied = true
+        state.value = { mode: 'return-air', ...returnAir!.apply({ ...returnSelection, chartView: 'profile' }) }
+        concentrationPlot = 'return-air'
+        markRange('回风判读区段边界', range, plan.zone ? targetColor : referenceColor)
+      } else if (plan.goal === 'wind-coverage' || plan.goal === 'thermal-distribution') {
+        if (plan.goal === 'wind-coverage') windFocus = 'overview'
+        installSpatialPresentation(plan.profile, plan.band, plan.seconds)
+      } else if (plan.goal === 'cooling-effect') {
+        visualCoolingApplied = true
+        const reading = comparison!.apply(plan.seconds, plan.selected)
+        state.value = { mode: 'cooling', ...reading }
+        temperaturePlot = 'cooling'
+        visualMarker('制冷对照目标站', `${chainageService.format(plan.selected)} · ${reading.ventilationC.toFixed(2)} → ${reading.cooledC.toFixed(2)} °C`,
+          comparison!.centerAt(plan.selected), targetColor)
+      } else if (plan.goal === 'mucking-dust') {
+        showDust(plan.profile, plan.preview)
+      } else if (plan.goal === 'dispatch-route') {
+        visualReturnApplied = true
+        const { co, context, gap } = plan
+        state.value = { mode: 'return-air', ...returnAir!.apply({ pollutant: 'co', caseId: co.caseId, seconds: co.seconds, chainage: co.chainage, chartView: 'profile' }) }
+        concentrationPlot = 'return-air'
+        restoreRouteEmphasis = () => {
+          context.setRouteEmphasis(false)
+          returnAir?.setRouteReference()
+        }
+        context.setRouteEmphasis(true)
+        returnAir!.setRouteReference(context.route)
+        const routeEnds = [context.route.start, context.route.end]
+        const overlapEnds = plan.intersections.flatMap(overlap => [overlap.start, overlap.end])
+        for (const [index, end] of routeEnds.entries()) {
+          if (!overlapEnds.includes(end)) visualMarker('出渣演练路线边界', `路线 ${index === 0 ? '起点' : '终点'} · ${chainageService.format(end)}`, atChainage(end), referenceColor)
+        }
+        for (const overlap of plan.intersections) {
+          for (const [index, end] of [overlap.start, overlap.end].entries()) {
+            visualMarker('出渣与 CO 重叠边界', `${routeEnds.includes(end) ? '路线重叠' : '重叠'} ${index === 0 ? '起点' : '终点'} · ${chainageService.format(end)}`, atChainage(end), targetColor)
+          }
+        }
+        if (gap && plan.distanceM! > 0) {
+          const positions = [gap.start, gap.end].map(chainage => atChainage(chainage, 2.3))
+          visualMarkers.push(viewer.entities.add({ name: '出渣路线与 CO 区段间距', polyline: { positions, width: 3, arcType: C.ArcType.NONE,
+            material: new C.PolylineDashMaterialProperty({ color: referenceColor, dashLength: 14 }) } }))
+          visualMarker('路线间距标注', `间距 ${plan.distanceM!.toFixed(1)} m`, atChainage((gap.start + gap.end) / 2, 3.5), referenceColor, false)
+          const boundary = gap.start === context.route.end ? gap.end : gap.start
+          visualMarker('最近超参考线区边界', `CO 区边界 · ${chainageService.format(boundary)}`, atChainage(boundary), targetColor)
+        }
+      }
+      if (temperaturePlot === 'local-air-window') temperaturePlot = comparison ? 'cooling' : 'temperature'
+      applyFieldContext()
+      publishPresentation()
+      const before = projectedAnchors()
+      const reframe = savedFocus !== goal || before.some(anchor => !anchor.inView)
+      if (reframe) {
+        const contextOutline = plan.goal === 'supply-layout' || plan.goal === 'concentration-impact'
+          ? cameraTarget('tunnel-section').outline!
+          : [range.start, range.end].flatMap(chainage => [atChainage(chainage, -2), atChainage(chainage, 13)])
+        const outline = [...contextOutline, ...anchors.map(item => item.position)]
+        const sphere = C.BoundingSphere.fromPoints(outline)
+        sphere.radius = Math.max(12, sphere.radius + 6)
+        const middle = chainageService.positionWithHeadingAt((range.start + range.end) / 2)!
+        viewer.camera.cancelFlight()
+        viewer.camera.viewBoundingSphere(sphere, new C.HeadingPitchRange(middle.heading + 1.12, -.38, sphere.radius * 3.5))
+        viewer.camera.lookAtTransform(C.Matrix4.IDENTITY)
+        markTaskStationCamera(viewer)
+        const fit = fitTaskCameraToViewport(viewer, sphere, outline)
+        if (fit.status !== 'fitted') throw Error('当前可用视口不足，无法完成判读取景')
+      }
+      labelLayout.schedule()
+      const result = { strategy: plan.strategy, range, section: visibleSection, reframed: reframe, before, after: projectedAnchors(), check: 'screen-projection' as const }
+      if (plan.goal === 'supply-layout') return { ...result, goal: plan.goal, outlet: plan.outlet }
+      if (plan.goal === 'concentration-impact') return { ...result, goal: plan.goal, reading: { ...plan.reading, chartView: 'profile' as const } }
+      if (plan.goal === 'wind-coverage' || plan.goal === 'thermal-distribution') return { ...result, goal: plan.goal,
+        profile: { kind: plan.profile.kind, count: plan.profile.count, bands: plan.profile.bands.map(summarizeAirBand), selected: summarizeAirBand(plan.band), seconds: plan.seconds } }
+      if (plan.goal === 'cooling-effect') return { ...result, goal: plan.goal, reading: state.value as { mode: 'cooling' } & CoolingState, strongest: plan.strongest, maxDeltaC: plan.maxDeltaC }
+      if (plan.goal === 'mucking-dust') return { ...result, goal: plan.goal, dust: plan.profile }
+      if (plan.goal === 'dispatch-route') return { ...result, goal: plan.goal, route: plan.context.routeAir, event: plan.context.event, nearest: plan.nearest, gap: plan.gap }
+      throw Error('未知的通风判读目标')
+    } catch (error) {
+      clearVisualGoal(true)
+      throw error
+    }
+  }
+
   const review = {
     taskId, state: readonly(state), pending: readonly(pending), issue: readonly(issue), coSeconds, thermalSeconds,
     air: shallowReadonly(observationState),
     thermalPlaying: readonly(thermalPlaying),
     playThermal, stopThermalPlayback,
     fieldFocus: readonly(fieldFocus),
+    profileReading: readonly(profileReading),
+    dustReading: shallowReadonly(dustReading),
+    applyVisualGoal,
+    async selectVisualGoal(goal: BlastAirVisualGoal, selection: Partial<ReturnAirSelection>): Promise<ReturnType<typeof applyVisualGoal>> {
+      const previousCamera = restoreVisualCamera
+      const { seconds, chainage, pollutant, caseId } = selection
+      if (goal === 'concentration-impact' || goal === 'dispatch-route') {
+        await review.show('return-air', seconds, chainage, goal === 'dispatch-route' ? 'co' : pollutant, caseId, undefined, false)
+      } else if (goal === 'thermal-distribution') {
+        await review.show('temperature', seconds, undefined, undefined, undefined, undefined, false)
+      } else if (goal === 'cooling-effect') {
+        await review.show('cooling', seconds, chainage, undefined, undefined, undefined, false)
+      }
+      return applyVisualGoal(goal, goal === 'cooling-effect' ? chainage : undefined, previousCamera, selection)
+    },
+    endVisualGoal: () => clearVisualGoal(false),
     tunnelSection: shallowReadonly(tunnelSection),
     setTunnelSection(enabled: boolean, showRock = true) {
+      clearVisualGoal(false)
       if (closed || stage !== 'handoff') throw Error('请先进入出渣交接，查看围岩与隧道侧剖')
       if (enabled) {
         const visibleSection = openTunnelSection(showRock)
@@ -638,6 +1124,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     },
     setStage(next: typeof stage) {
       if (stage === next) return
+      clearVisualGoal(false)
       stopThermalPlayback()
       orbit.reset()
       stage = next
@@ -658,6 +1145,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
       if (!Number.isFinite(station) || station < VENTILATION_COMBINATION_RANGE_YK.start || station > faceChainage) {
         throw Error('局部风温窗口超出当前右洞风场展示范围')
       }
+      clearVisualGoal(false)
       stopThermalPlayback()
       if (localAir?.reading.center === station && localAir.reading.seconds === snapshot && observations.temperature?.seconds === snapshot) {
         temperaturePlot = 'local-air-window'
@@ -686,6 +1174,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     windPresentation: () => windField?.presentation,
     setWindPresentation(focus?: WindFocusMode, motion?: 'play' | 'pause') {
       if (!windField || stage === 'blast') throw Error('当前稳态 CFD 风场尚未就绪')
+      clearVisualGoal(false)
       if (focus) windFocus = focus
       if (motion && (focus === 'streamlines' || focus === 'overview')) windField.setStreamlineAnimation(motion === 'play')
       else if (motion) windField.setAnimation(motion === 'play')
@@ -718,9 +1207,17 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     comparisonSites: () => comparison?.sites ?? [],
     setLinks(enabled: boolean) { linksEnabled = enabled },
     returnOptions: () => returnAir ? { sites: returnAir.sites, seconds: returnAir.seconds } : undefined,
-    async show(mode: AirMode, seconds?: number, chainage?: number, pollutant?: ReturnAirPollutant, caseId?: ReturnAirCase, chartView?: ReturnAirChartView) {
+    async show(mode: AirMode, seconds?: number, chainage?: number, pollutant?: ReturnAirPollutant, caseId?: ReturnAirCase, chartView?: ReturnAirChartView, retainGoal = true) {
       if (closed) throw Error('排烟分析场景已释放')
       if (chartView !== undefined && (mode !== 'return-air' || !['time', 'profile'].includes(chartView))) throw Error('该图表视图仅用于回风浓度对照')
+      const currentGoal = fieldFocus.value
+      const goal = retainGoal && stage === 'handoff' && (
+        mode === 'temperature' && currentGoal === 'thermal-distribution' || mode === 'cooling' && currentGoal === 'cooling-effect' ||
+        mode === 'return-air' && chartView !== 'time' && (currentGoal === 'concentration-impact' || currentGoal === 'dispatch-route' && (!pollutant || pollutant === 'co')))
+        ? currentGoal as ActiveAirVisualGoal : undefined
+      const displayedReturn = goal === 'dispatch-route' && state.value?.mode === 'return-air' ? state.value : undefined
+      const previousCamera = goal ? restoreVisualCamera : undefined
+      clearVisualGoal(false)
       stopThermalPlayback()
       windFocus = 'overview'
       if (mode !== 'temperature' && fieldFocus.value !== 'context') {
@@ -731,15 +1228,17 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
       else if (mode === 'temperature') await applyTemperature(seconds ?? observations.temperature?.seconds ?? 200)
       else if (mode === 'cooling') await applyComparison(seconds ?? coolingTime, chainage)
       else if (mode === 'return-air') {
-        const saved = stage === 'handoff' && pollutant ? observations.pollutants?.[pollutant] : undefined
+        const selectedPollutant = pollutant ?? displayedReturn?.pollutant ?? returnSelection.pollutant
+        const saved = stage === 'handoff' && (pollutant || displayedReturn) ? observations.pollutants?.[selectedPollutant] : undefined
         await applyReturnAir({
           seconds: seconds ?? saved?.seconds ?? returnSelection.seconds, chainage: chainage ?? saved?.chainage ?? returnSelection.chainage,
-          pollutant: pollutant ?? returnSelection.pollutant, caseId: caseId ?? saved?.caseId ?? returnSelection.caseId,
+          pollutant: selectedPollutant, caseId: caseId ?? saved?.caseId ?? returnSelection.caseId,
           chartView: chartView ?? saved?.chartView ?? returnSelection.chartView,
-        })
+        }, false, false)
       }
       else throw Error('不支持的排烟分析模式')
       if (closed) throw Error('排烟分析场景已释放')
+      if (goal && !pending.value) applyVisualGoal(goal, goal === 'cooling-effect' ? chainage : undefined, previousCamera)
       return state.value
     },
     locate, orbit, observations: () => ({ ...observations }),
@@ -752,6 +1251,7 @@ export function installBlastAirReview(viewer: C.Viewer, taskId: string, faceChai
     },
     dispose() {
       closed = true
+      clearVisualGoal(false)
       stopThermalPlayback()
       fieldFocus.value = 'context'
       applyFieldContext()

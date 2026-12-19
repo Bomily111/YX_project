@@ -1,0 +1,193 @@
+{
+  "source": "optimized",
+  "maxVertices": 65535,
+  "segments": [
+    {
+      "name": "tunnel000.glb",
+      "sourceBytes": 10907504,
+      "packedBytes": 10921788,
+      "sourceVertices": 570709,
+      "packedVertices": 570858,
+      "triangles": 458068,
+      "primitives": 9,
+      "sourceGeometryBytes": 23759504,
+      "geometryBytes": 21015864
+    },
+    {
+      "name": "tunnel001.glb",
+      "sourceBytes": 8825528,
+      "packedBytes": 8836852,
+      "sourceVertices": 478390,
+      "packedVertices": 478412,
+      "triangles": 304602,
+      "primitives": 8,
+      "sourceGeometryBytes": 18963704,
+      "geometryBytes": 17136796
+    },
+    {
+      "name": "tunnel002.glb",
+      "sourceBytes": 10750208,
+      "packedBytes": 10769132,
+      "sourceVertices": 566069,
+      "packedVertices": 566402,
+      "triangles": 443514,
+      "primitives": 9,
+      "sourceGeometryBytes": 23436376,
+      "geometryBytes": 20785948
+    },
+    {
+      "name": "tunnel003.glb",
+      "sourceBytes": 11592608,
+      "packedBytes": 11611368,
+      "sourceVertices": 603598,
+      "packedVertices": 603925,
+      "triangles": 486306,
+      "primitives": 10,
+      "sourceGeometryBytes": 25150808,
+      "geometryBytes": 22243436
+    },
+    {
+      "name": "tunnel004.glb",
+      "sourceBytes": 11956368,
+      "packedBytes": 11973708,
+      "sourceVertices": 621702,
+      "packedVertices": 621900,
+      "triangles": 506832,
+      "primitives": 10,
+      "sourceGeometryBytes": 25976448,
+      "geometryBytes": 22941792
+    },
+    {
+      "name": "tunnel005.glb",
+      "sourceBytes": 11762168,
+      "packedBytes": 11782176,
+      "sourceVertices": 613368,
+      "packedVertices": 613693,
+      "triangles": 491426,
+      "primitives": 10,
+      "sourceGeometryBytes": 25524888,
+      "geometryBytes": 22586732
+    },
+    {
+      "name": "tunnel006.glb",
+      "sourceBytes": 11770084,
+      "packedBytes": 11789652,
+      "sourceVertices": 613971,
+      "packedVertices": 614291,
+      "triangles": 491576,
+      "primitives": 10,
+      "sourceGeometryBytes": 25545984,
+      "geometryBytes": 22606768
+    },
+    {
+      "name": "tunnel007.glb",
+      "sourceBytes": 11761868,
+      "packedBytes": 11784060,
+      "sourceVertices": 613379,
+      "packedVertices": 613813,
+      "triangles": 491766,
+      "primitives": 10,
+      "sourceGeometryBytes": 25529320,
+      "geometryBytes": 22592612
+    },
+    {
+      "name": "tunnel008.glb",
+      "sourceBytes": 11689404,
+      "packedBytes": 11709820,
+      "sourceVertices": 609611,
+      "packedVertices": 609972,
+      "triangles": 490402,
+      "primitives": 10,
+      "sourceGeometryBytes": 25392376,
+      "geometryBytes": 22461516
+    },
+    {
+      "name": "tunnel009.glb",
+      "sourceBytes": 11687080,
+      "packedBytes": 11703460,
+      "sourceVertices": 609272,
+      "packedVertices": 609483,
+      "triangles": 491060,
+      "primitives": 10,
+      "sourceGeometryBytes": 25389424,
+      "geometryBytes": 22449816
+    },
+    {
+      "name": "tunnel010.glb",
+      "sourceBytes": 11701088,
+      "packedBytes": 11721412,
+      "sourceVertices": 609743,
+      "packedVertices": 610100,
+      "triangles": 492422,
+      "primitives": 10,
+      "sourceGeometryBytes": 25420840,
+      "geometryBytes": 22477732
+    },
+    {
+      "name": "tunnel011.glb",
+      "sourceBytes": 11608632,
+      "packedBytes": 11626068,
+      "sourceVertices": 604513,
+      "packedVertices": 604704,
+      "triangles": 491716,
+      "primitives": 10,
+      "sourceGeometryBytes": 25245008,
+      "geometryBytes": 22300824
+    },
+    {
+      "name": "tunnel012.glb",
+      "sourceBytes": 11588644,
+      "packedBytes": 11605056,
+      "sourceVertices": 604147,
+      "packedVertices": 604243,
+      "triangles": 491796,
+      "primitives": 10,
+      "sourceGeometryBytes": 25234256,
+      "geometryBytes": 22286552
+    },
+    {
+      "name": "tunnel013.glb",
+      "sourceBytes": 11622856,
+      "packedBytes": 11641152,
+      "sourceVertices": 605754,
+      "packedVertices": 605977,
+      "triangles": 492216,
+      "primitives": 10,
+      "sourceGeometryBytes": 25290720,
+      "geometryBytes": 22344560
+    },
+    {
+      "name": "tunnel014.glb",
+      "sourceBytes": 11698816,
+      "packedBytes": 11711604,
+      "sourceVertices": 608489,
+      "packedVertices": 608530,
+      "triangles": 492104,
+      "primitives": 10,
+      "sourceGeometryBytes": 25376896,
+      "geometryBytes": 22425584
+    },
+    {
+      "name": "tunnel015.glb",
+      "sourceBytes": 11824440,
+      "packedBytes": 11840664,
+      "sourceVertices": 622734,
+      "packedVertices": 622822,
+      "triangles": 496576,
+      "primitives": 10,
+      "sourceGeometryBytes": 25886400,
+      "geometryBytes": 22909760
+    },
+    {
+      "name": "tunnel016.glb",
+      "sourceBytes": 5730488,
+      "packedBytes": 5738996,
+      "sourceVertices": 304660,
+      "packedVertices": 304794,
+      "triangles": 224388,
+      "primitives": 5,
+      "sourceGeometryBytes": 12441776,
+      "geometryBytes": 11099736
+    }
+  ]
+}

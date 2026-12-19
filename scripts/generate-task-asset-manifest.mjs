@@ -29,9 +29,15 @@ const paths = [
   '/support-modeler/outputs/centerline/real_centerline_0_1064m.json',
   ...Array.from({ length: 17 }, (_, index) =>
     `/data/tunnel/tunnel${String(index).padStart(3, '0')}.glb`),
+  ...Array.from({ length: 17 }, (_, index) =>
+    `/data/tunnel/optimized/tunnel${String(index).padStart(3, '0')}.glb`),
+  ...Array.from({ length: 17 }, (_, index) =>
+    `/data/tunnel/resident/tunnel${String(index).padStart(3, '0')}.glb`),
+  '/data/tunnel/optimized/concrete-4k.jpg',
   '/data/blast/blast_effect.glb',
   '/data/tunnel/三台阶.glb',
   '/data/rock/yk2250-bench-response.json',
+  '/data/rock/yk2244-geology-slices.json',
   '/data/blast/blast-design.json',
   '/data/ahd/ahd1/2320835.glb', '/data/ahd/ahd2/2336197.glb',
   '/data/GPR_new/output/radargram_line1.json', '/data/GPR_new/output/radargram_line2.json',

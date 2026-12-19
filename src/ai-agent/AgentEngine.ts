@@ -2,6 +2,8 @@
 // 负责消息管理、LLM 调用、工具执行调度
 
 import type { Message, ToolUseBlock, AgentContext, AgentTool } from './types'
+import { chainageService } from '@/platform/coordinates/ChainageService'
+import { dustValue } from '@/modules/dispatch/mucking-dust'
 import { getAgentConfig, getApiBase } from './config'
 import { getAllTools, getToolsForModule, executeTool } from './ToolRegistry'
 import { buildSystemPrompt } from './knowledge/prompts/system'
@@ -181,7 +183,7 @@ export class AgentEngine {
       }
       if (reviewIntent) {
         this.pendingSceneRequest = undefined
-        const automatic = reviewIntent.start && !reviewIntent.experiment && !/仅启动|只启动|先只看/.test(userMessage)
+        const automatic = reviewIntent.kind !== 'excavation-space' && reviewIntent.start && !reviewIntent.experiment && !/仅启动|只启动|先只看/.test(userMessage)
         const wantsOrbit = /环绕/.test(userMessage) && !/(?:不|别|免|取消|跳过|无需|不用).{0,4}环绕/.test(userMessage)
         const compareResponse = /分步响应|应力|位移|沉降/.test(userMessage) || (wantsOrbit && /拱脚|拱顶/.test(userMessage))
         const orbitDuct = wantsOrbit && /风筒/.test(userMessage)
@@ -208,6 +210,19 @@ export class AgentEngine {
             break
           }
           const airWarning = result.airWarnings?.length ? `\n${result.airWarnings.join('、')}。` : ''
+          if (reviewIntent.kind === 'excavation-space' && reviewIntent.start && !reviewIntent.experiment &&
+            result.reference === 'frame' && !/仅启动|只启动|只看钢架/.test(userMessage)) {
+            const design = await runReviewTool('review_scan_space', { reference: 'design', view: 'section' })
+            const initial = design.startsWith('{') ? JSON.parse(design) : undefined
+            if (initial?.ok) {
+              await callbacks.onSceneObservation?.('扫描岩壁与设计轮廓', signal)
+              if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
+              const steel = await runReviewTool('review_scan_space', { reference: 'frame', view: 'overview' })
+              const final = steel.startsWith('{') ? JSON.parse(steel) : undefined
+              findings.push(`开挖轮廓沿线 ${initial.total} 个断面中，${initial.covered} 个有岩壁采样。\n${final?.summary ?? final?.reason ?? steel}`)
+              continue
+            }
+          }
           if (!automatic) {
             findings.push(`${result.handoff?.brief ?? result.summary}${airWarning}`)
             continue
@@ -260,6 +275,31 @@ export class AgentEngine {
           }
           if (result.step === 'handoff' && !signal.aborted && constructionReview.value?.taskId === result.taskId) {
             await runReviewTool('review_blast_air', { mode: 'inspect', locate: true, target: 'overview' })
+            if (/二次扬尘|装渣.{0,8}(粉尘|扬尘)|出渣过程.{0,8}粉尘/.test(userMessage) && result.handoff?.at?.kind === 'handoff') {
+              await callbacks.onSceneObservation?.('排烟与制冷对照', signal)
+              const snapshots: string[] = []
+              const haul = /外运|运输|车辆调度/.test(userMessage)
+              for (const seconds of haul ? [45, 75] : [45]) {
+                if (signal.aborted || constructionReview.value?.taskId !== result.taskId) break
+                const output = await runReviewTool('review_blast_air', { mode: 'inspect', visualGoal: 'mucking-dust', seconds })
+                const reading = output.startsWith('{') ? JSON.parse(output) : undefined
+                if (!reading?.ok || !reading.visual?.dust) {
+                  snapshots.push(reading?.reason ?? '装渣增量演练未就绪。')
+                  break
+                }
+                const { phase, peak, caseId, atTruck, flow } = reading.visual.dust
+                snapshots.push(`${phase} ${seconds} s 峰值在 ${chainageService.format(peak.station)}，车旁增量 ${dustValue(atTruck[caseId])} mg/m³（${flow[caseId]} m³/s）。`)
+                if (seconds === 45 && haul) await callbacks.onSceneObservation?.('装渣二次扬尘', signal)
+              }
+              if (snapshots.length) {
+                const air = result.handoff.air, co = air?.pollutants?.co, cooling = air?.cooling
+                blastBrief = [
+                  co && `回风 ${co.seconds} s，${chainageService.format(co.chainage)} 的 CO（${co.flow.baseline}／${co.flow.increased} m³/s）为 ${co.at.baseline.toFixed(2)}／${co.at.increased.toFixed(2)} mg/m³。`,
+                  cooling && `制冷 ${cooling.seconds} s，${chainageService.format(cooling.chainage)} 为 ${cooling.ventilationC.toFixed(2)} → ${cooling.cooledC.toFixed(2)} °C。`,
+                  ...snapshots, `扬尘独立演练，不含背景。现场出渣待确认。${airWarning}`,
+                ].filter(Boolean).join('\n')
+              }
+            }
           }
           if (index === requests.length - 1) continue
           await callbacks.onSceneObservation?.(step.label, signal)

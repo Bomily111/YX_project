@@ -81,7 +81,7 @@ function temporarilyHideSupportAnchors(ids: readonly string[]) {
   return restore
 }
 
-function suspendReviewGradeLabels(viewer: C.Viewer, keepLocalGrade: boolean) {
+export function suspendReviewGradeLabels(viewer: C.Viewer, keepLocalGrade: boolean) {
   const hidden = new Set<C.Entity>()
   const suspend = (entries: readonly C.Entity[]) => {
     for (const entity of entries) {

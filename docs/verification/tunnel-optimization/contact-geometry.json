@@ -1,0 +1,8 @@
+{
+  "sampleCount": 40296,
+  "minimumLiningOverlapM": 0.11811039611056362,
+  "maximumLiningOverlapM": 0.1435941560971088,
+  "minimumDistanceToInnerLiningM": 0.03709816724181181,
+  "minCrownOverlapM": 0.12776409300714864,
+  "maxCrownOverlapM": 0.1415596155911052
+}

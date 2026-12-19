@@ -24,6 +24,7 @@ import { transientScenarioCatalog } from './transient-catalog'
 import { thermalSnapshotCatalog } from './thermal-catalog'
 import { axialFanDuctResource, axialFanResource, ceilingJetFanResource } from './axial-fan-resource'
 import type { ReturnAirChartView } from './return-air-data'
+import type { AirProfileBand, AirSpatialProfile } from './air-spatial-profile'
 
 let ventilationViewer: Cesium.Viewer | undefined
 let previousPublicTunnelVisibility = true
@@ -161,6 +162,39 @@ export function openBlastThermalChart(seconds: number[], celsius: number[], sele
   return { ...binding, dispose() { binding.dispose(); remove() } }
 }
 
+export function openAirSpatialProfileChart(profile: AirSpatialProfile, select: (chainage: number) => void) {
+  const wind = profile.kind === 'wind'
+  const owner = wind ? 'ventilation.wind-spatial-review' : 'ventilation.thermal-spatial-review'
+  const unit = wind ? 'm/s' : '°C'
+  const remove = createChartOverlay(owner, wind ? '右洞沿程风速采样' : '右洞沿程温度采样',
+    profile.bands.map(band => band.center), [
+      { name: '样点均值', values: profile.bands.map(band => band.mean), color: '#52dbeb' },
+      { name: '最小值', values: profile.bands.map(band => band.min), color: '#679ab8' },
+      { name: '最大值', values: profile.bands.map(band => band.max), color: '#f4bc75' },
+    ], 'YK / m', `${wind ? '风速' : '温度'} / ${unit}`,
+    { note: '每 10 m 分组 · 同一三维源样点的统计值 · 点选区段联动三维。' })
+  const binding = bindAirReviewChart(owner, 1, select)
+  binding.setReviewSlot('temperature')
+  return {
+    mark(band: AirProfileBand, seconds?: number) {
+      binding.mark(band.center, undefined, [band])
+      binding.setReadingCaption(`${seconds === undefined ? '稳态 CFD' : `近似热场 t=${seconds} s`} · YK ${band.start.toFixed(0)}–${band.end.toFixed(0)} m · ${band.count} 点 · 均值 ${band.mean.toFixed(2)} ${unit}`)
+    },
+    dispose() { binding.dispose(); remove() },
+  }
+}
+
+export function openMuckingDustChart(profile: import('../dispatch/mucking-dust').MuckingDustProfile, select: (station: number) => void) {
+  const owner = 'ventilation.mucking-dust'
+  const remove = createChartOverlay(owner, '装渣扬尘增量 · 独立演练', profile.samples.map(s => s.station),
+    (['baseline', 'increased'] as const).map(id => ({ name: `${profile.flow[id]} m³/s`,
+      values: profile.samples.map(sample => sample[id]), color: id === 'baseline' ? '#ffbc67' : '#62dfed' })),
+    'YK / m', '增量 / mg/m³', { note: '装渣前 60 秒持续发尘，随后停装外运。沿回风方向输送，不含爆后背景。', yRange: [0, 2.1] })
+  const binding = bindAirReviewChart(owner, 1, select)
+  binding.setReviewSlot('temperature')
+  return { ...binding, dispose() { binding.dispose(); remove() } }
+}
+
 export const COOLING_COMPARISON_CHART = 'ventilation.cooling-comparison'
 export const RETURN_AIR_CHART = 'ventilation.return-air-comparison'
 export function openCoolingComparisonChart(sites: number[], ventilationC: number[], cooledC: number[], selectChainage: (chainage: number) => void) {
@@ -197,6 +231,7 @@ export function openReturnAirChart(seconds: number[], names: readonly [string, s
     initial.xName, '浓度 / mg·m⁻³', { note: initial.sourceNote })
   let current: ReturnAirChartView = 'time'
   const binding = bindAirReviewChart(RETURN_AIR_CHART, 1, coordinate => select(current, coordinate))
+  const plot = [...activeCharts].find(item => item.owner === RETURN_AIR_CHART)!
   return {
     setVisible: binding.setVisible,
     setReviewSlot: binding.setReviewSlot,
@@ -206,6 +241,14 @@ export function openReturnAirChart(seconds: number[], names: readonly [string, s
       binding.setSeries(x, series(base, high), [0, Math.max(max, limit ?? 0)], returnAirChartDomains[view])
       binding.mark(coordinate, limit, zones)
       current = view
+    },
+    setRouteReference(range?: { start: number; end: number }) {
+      const route = current === 'profile' ? range : undefined
+      plot.chart.setOption({ series: [{}, { markArea: { silent: true, label: { show: false },
+        itemStyle: { color: 'rgba(82,219,235,.10)', borderColor: '#52dbeb', borderWidth: 1, borderType: 'dashed' },
+        data: route ? [[{ xAxis: route.start }, { xAxis: route.end }]] : [] } }] })
+      const domain = returnAirChartDomains[current]
+      plot.describe(route ? { ...domain, sourceNote: '橙带 · 当前 CO 超线采样区；青色虚框 · 出渣演练路线。点选里程联动三维。' } : domain)
     },
     dispose() { binding.dispose(); remove() },
   }

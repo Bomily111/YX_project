@@ -40,7 +40,27 @@ export function resolveReviewFollowUp(message: string, active?: ConstructionRevi
   if (!active || active.assemblyOnly) return
   const text = message.normalize('NFKC').trim()
   const stage = constructionReviews[active.kind].steps[active.stepIndex]?.key
+  if (active.kind === 'excavation-space' && /^(?:请|帮我)?(?:看|查看|切到|切回|回看|定位|突出|正视|斜视|剖开|显示|比较)/.test(text) &&
+    !findMainCenterlineMileageLabels(text).length && !/ZZ-|支护方案|切换工点/.test(text)) {
+    const sector = text.match(/(?:左|右)(?:边墙|拱肩|拱腰)|拱顶/)?.[0]
+    const ordinal = text.match(/第\s*(\d+)\s*(榀|个?断面)/)
+    const reference = /设计轮廓|开挖轮廓|开挖偏差|连续断面|超欠挖/.test(text) || ordinal?.[2]?.includes('断面') ? 'design'
+      : /钢架|钢拱架|榀位/.test(text) || ordinal?.[2] === '榀' ? 'frame' : undefined
+    const view = /正视|横剖|剖开|正面/.test(text) ? 'section' : /整体|全景|斜视/.test(text) ? 'overview' : undefined
+    if (sector || reference || view || /当前断面|当前读数/.test(text)) return { name: 'review_scan_space',
+      input: { reference, sector, index: ordinal ? Number(ordinal[1]) : undefined, view } }
+  }
   if (stage === 'handoff') {
+    if (/装渣.{0,12}(扬尘|粉尘)|二次扬尘|停装外运|扬尘增量/.test(text) &&
+      !/不要|取消|恢复|为什么|如何计算|只读|仅查询/.test(text) && !findMainCenterlineMileageLabels(text).length) {
+      const flows = [...text.matchAll(new RegExp(airFlow, 'gi'))]
+      if (flows.length > 1 || [...text.matchAll(new RegExp(airTime, 'gi'))].length > 1) return
+      const flow = flows[0]?.[1]
+      if (/\d\s*m3\s*\//i.test(text) && !flow) return
+      return { name: 'review_blast_air', input: { mode: 'inspect', visualGoal: 'mucking-dust',
+        seconds: airSeconds(text) ?? (/停装外运/.test(text) ? 75 : undefined),
+        caseId: flow === '70' ? 'increased' : flow === '40' ? 'baseline' : undefined } }
+    }
     const hideRock = /^(?:先)?(?:隐藏|不要(?:显示)?)围岩(?:模型)?[。.]?$/.test(text)
     const onlyTunnel = /^(?:请)?\s*(?:只看|只查看|只显示|单独查看)隧道(?:洞壁)?(?:侧剖|纵剖)[。.]?$/.test(text)
     if (hideRock || onlyTunnel) {
@@ -49,6 +69,14 @@ export function resolveReviewFollowUp(message: string, active?: ConstructionRevi
     if (/^(?:加上|显示|恢复显示)围岩(?:模型)?[。.]?$/.test(text)) {
       return { name: 'review_blast_air', input: { mode: 'inspect', target: 'tunnel-section', section: 'open', locate: false } }
     }
+    const goal = /^(?:请)?\s*(?:核对|查看|看清)送风布置[。！!]?$/.test(text) ? 'supply-layout'
+      : /^(?:请)?\s*(?:判读|查看|核对)(?:当前)?回风浓度影响范围[。！!]?$/.test(text) ? 'concentration-impact'
+      : /^(?:请)?\s*(?:判读|核对|查看)(?:当前)?风流覆盖(?:情况)?[。！!]?$/.test(text) ? 'wind-coverage'
+      : /^(?:请)?\s*(?:判读|核对|查看)(?:当前)?(?:热场分布|温度分布)[。！!]?$/.test(text) ? 'thermal-distribution'
+      : /^(?:请)?\s*(?:判读|核对)(?:当前)?制冷效果[。！!]?$/.test(text) ? 'cooling-effect'
+      : /^(?:请)?\s*(?:判读|核对)出渣路线与(?:CO|回风浓度)(?:影响区|影响范围)?[。！!]?$/i.test(text) ? 'dispatch-route'
+      : /^恢复通风判读前(?:的)?画面[。！!]?$/.test(text) ? 'restore' : undefined
+    if (goal) return { name: 'review_blast_air', input: { mode: 'inspect', visualGoal: goal } }
   }
   const geologySide = stage === 'reveal' && isGeologySideSectionText(text)
   const shortSideRequest = geologySide && /^(?:TSP\s*)?(?:围岩)?(?:完整度|坚硬度)(?:模型)?(?:的)?(?:侧剖|纵剖)[呢吗？?]?$/.test(text)

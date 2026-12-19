@@ -78,12 +78,12 @@ try {
   const poseError = (a, b) => Math.hypot(...a.map((axis, index) => axis - b[index]))
   if (shortcut) {
     const preset = page.getByTestId('review-preset-blast-handoff')
-    assert.match(await preset.innerText(), /爆后排烟与出渣交接[\s\S]*YK4\+000/)
-    await page.getByTestId('review-preset-geology-change').waitFor()
+    assert.match(await preset.innerText(), /爆后排烟降温与出渣[\s\S]*YK4\+000/)
+    await page.getByTestId('review-preset-excavation-space').waitFor()
     await page.screenshot({ path: out + '/task-examples.png' })
     await preset.click()
     const naturalLanguage = await page.locator('.agent-messages .msg-row.user').innerText()
-    assert.match(naturalLanguage, /在 YK4\+000 做爆后排烟与出渣交接.*车辆待命与装运/)
+    assert.match(naturalLanguage, /YK4\+000 爆后排烟降温与出渣.*装渣二次扬尘/)
     report.checks.exampleMessage = naturalLanguage
   }
   else await send('在 YK4+000 做爆后排烟与出渣交接。查看爆后断面、气体与粉尘、温度、制冷对照和出渣安排。' +
@@ -112,13 +112,13 @@ try {
     ['呼吸性粉尘风量对照', 'ventilation', 'air-return-mode'],
     ['温度与制冷站', 'ventilation', 'air-thermal-mode'],
     ['通风与制冷对照', 'ventilation', 'air-cooling-mode'],
-    ...(automaticOrbit || shortcut ? [['环绕后的通风重点', 'ventilation', 'air-cooling-mode']] : []),
-    ...(shortcut ? [['车辆待命', 'handoff', undefined], ['车辆装运预演', 'handoff', undefined]] : []),
+    ...(automaticOrbit && !shortcut ? [['环绕后的通风重点', 'ventilation', 'air-cooling-mode']] : []),
+    ...(shortcut ? [['排烟与制冷对照', 'handoff', undefined], ['装渣二次扬尘', 'handoff', undefined]] : []),
   ])
   assert(observationWindows.every(window => !window.changedStage && window.ms >= 2700))
   if (shortcut) {
-    assert.match(observationWindows.at(-2).phase, /持续通风.*车辆待命/)
-    assert.match(observationWindows.at(-1).phase, /持续通风.*装运位置预演/)
+    assert.match(observationWindows.at(-2).phase, /持续通风.*装运位置预演/)
+    assert.match(observationWindows.at(-1).phase, /持续通风.*装渣扬尘预演/)
     const summary = await page.locator('.agent-messages .msg-row.assistant .msg-bubble').last().innerText()
     assert.match(summary, /复盘结论[\s\S]*现场出渣待确认/)
     await page.waitForFunction(() => {

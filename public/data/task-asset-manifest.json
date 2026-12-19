@@ -287,6 +287,181 @@
       "digest": "485f635ec7e5d24e6c4fcaaeee7f02ae7f39b69e41dc79709816c2972563521a"
     },
     {
+      "path": "/data/tunnel/optimized/tunnel000.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "c44ca090caa42f3021601bef750cfc2cde1527ea80b120340b6426d7963b65a1"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel001.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "91feb4a3101d590ca2ca9015a6bc28e71f89020eb4c0f15c2fcbd29df0aeef09"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel002.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "8a9681c7469d880cb25b57613ee82cf07d86ad593ec37e8c680ef6d928970ecb"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel003.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "835c9a98821ee77a292e973e33b3f53bdec4f83c813a50d635ce183313712897"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel004.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "32f84b9d8a4d5060bebb4edb7159cf26770da3f9aa7bad2bd1a3eb919cb84f2c"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel005.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "ef6d52d24bb5be36e42e74b277616661b4bf85d57cecab567a3b04edaecc5b3e"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel006.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "0013491052b1c91b319d8cb5f99acb77fdcae8eb8a7b937ae23feafa129010e9"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel007.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "d7513aadf082c0abed1c4872e47d0fd098493a15bb5febff0debca9c2591ae80"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel008.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "e5342b5d09d716ff9a228535da5f3a4f9baa9fe85a188e1a48c711622bed66c1"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel009.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "628c0a7187c390bb300fefdf9bceffee71ffc346aa334bc865659522c64c13c5"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel010.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "b8cb27029a2b5be9db3179e2436e54bd69042715ce21f2aab450f93a0af28d66"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel011.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "42d83c391cd97a3ac686603b80bcc06f63402c1cf407da03b96f423ebdd9dddb"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel012.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "5cd58cadc7ad780f6f4123cad543b5ef3e761f95d7005a357e88aac03e36cd35"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel013.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "1dc231312ee619e33417171cd2feaec72e3949db6fdc7324821f490c7d214060"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel014.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "c50fd96643034a58c4c880825d6af8ae1d5cec7d6e3384ce9d700bbf30b80402"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel015.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "c9349886595d2ce25620eb1a978f2ccd9f30bf02b21cfdd281fbf4a7e79a0ffc"
+    },
+    {
+      "path": "/data/tunnel/optimized/tunnel016.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "aa17e357eddbb0fd25b6b3fbbd98841effed8927c8f52e840223a36cc4949ec8"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel000.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "0e3762008545ca87835fa96a8e6745fa71d111bcee297376ac6b73316d9bffe7"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel001.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "3d9539c2cba3c24c0413172c85121f05764bb5941f08e35e5fb97974dc1fb37f"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel002.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "aa883f1fad3851353be15f7e17d174e7bb22fcb3c6948d6ff0d65a1b16670a33"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel003.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "3ae5de3e9795e62a1377fe7c38d890c565267f74416ccc40688697ef1d51b560"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel004.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "9c1d65594c241926d744d1a04f239d5661467229d6abaa8aaa0c9899d83d6f79"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel005.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "17c8f414d239e04f5db2dc238a8c9d67a2bac526a157608337480e757f2a4a2d"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel006.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "84086bfda1730c1abb3ca1442d258e42b13fc38645c0a815dc986939ec8d618e"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel007.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "8377750bdd59fe2da84ee258620b9a6b6d86d46eaf55d49c5104c66f7ba80e36"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel008.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "080b5a7b85240233c522061663d9acaba8d1fc736d0ded9231efed4c4f94c937"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel009.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "9f50324d8b81fc31c674f15c9e2734fc759bdc8fff5e5d8e129f1843cb6dfcb7"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel010.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "c8d7b09edd799cec6f1e7c1bac7e2c5c47f0b06703c42ed1466092020d806589"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel011.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "46902794f2694eb6018b28a944a8aed78e0e7ca9e15dc4cbed3a05485741a209"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel012.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "dde612c8c64787d0a0704529a36738231374e350789ca8bd34eb44962184c372"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel013.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "63454a98bcd62b62e362f5d110cd35c9fe2c2b0dbfb1edb152fd6f3fd9dce104"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel014.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "6e52a997b6226b8870635af83c0a6c5f89734a4a468dfce9fd3b7215a5b5bbc7"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel015.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "30928bf05f89244045d7626289b8423bf8b4f62a6fe98557d0ef4defe0c3190d"
+    },
+    {
+      "path": "/data/tunnel/resident/tunnel016.glb",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "8eb490436899a25318f4c23ef5e1e286f1fd49ad206b0427906f5cc04d94fc94"
+    },
+    {
+      "path": "/data/tunnel/optimized/concrete-4k.jpg",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "814da8d27caa3d2e8196ba3e6e8dbd0cd65fdcfb0fff08ca171f5dcaf00bec14"
+    },
+    {
       "path": "/data/blast/blast_effect.glb",
       "algorithm": "sha256-bytes-v1",
       "digest": "cb9862c138ca2a17254b9e0781e8a5ab10ec2357fc3598c0e0d4431f18d2c5a4"
@@ -300,6 +475,11 @@
       "path": "/data/rock/yk2250-bench-response.json",
       "algorithm": "sha256-bytes-v1",
       "digest": "bc94c07c87f4cc10b5d54843727a9fa8dac84cbd7ba5bcc023498735b7ff9615"
+    },
+    {
+      "path": "/data/rock/yk2244-geology-slices.json",
+      "algorithm": "sha256-bytes-v1",
+      "digest": "af9f517eabf59319ef738fc947ab0cdac59eda9230dac22a740719c23bb385fd"
     },
     {
       "path": "/data/blast/blast-design.json",

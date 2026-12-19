@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { routeWorkflowToolCall, wantsTaskExecution, wantsDirectSceneAssembly, wantsBlastLayerControl, mustReviseAssemblyBeforeAdvance, blocksUnrevisedSceneAdvance } from '@/ai-agent/AgentDispatchIntent'
 import { wantsAssemblyThenVisualReview, wantsOverviewThenDetail, wantsTaskCutControl, wantsTaskViewControl } from '@/ai-agent/AgentDispatchIntent'
-import { blastHandoffReviewRequest, constructionReviews, geologyReviewRequest, geologySupportRelation, resolveConstructionReviewRequest } from '@/platform/tasks/ConstructionReview'
+import { blastHandoffReviewRequest, constructionReviews, geologyReviewRequest, geologySupportRelation, resolveConstructionReviewRequest, scanSpaceRequest } from '@/platform/tasks/ConstructionReview'
 import { requestedReturnAirFrame, resolveReviewFollowUp } from '@/ai-agent/ConstructionReviewFollowUp'
 
 describe('agent dispatch intent gate', () => {
+  it('keeps the loading clock and the two geometric references scoped to their own scenes', () => {
+    const air = { kind: 'blast-handoff' as const, stepIndex: 2, taskId: 'air', references: [] }
+    const scan = { kind: 'excavation-space' as const, stepIndex: 0, taskId: 'scan', references: [] }
+    expect(resolveConstructionReviewRequest(scanSpaceRequest, air)).toEqual({ kind: scan.kind, stepIndex: 0, start: true })
+    expect(resolveConstructionReviewRequest('分析本轮爆破后的开挖成型情况，结合围岩特征和初支布置，找出影响钢拱架安装的区域，并展示这些位置的空间关系。', null)?.kind).toBe(scan.kind)
+    expect(resolveConstructionReviewRequest('分析爆破后及出渣过程中的粉尘、气体和温度变化，结合通风制冷效果与车辆调度，判断各阶段的作业环境变化。', null)?.kind).toBe(air.kind)
+    expect(resolveConstructionReviewRequest('换成 ZZ-Va', scan)).toEqual({ kind: scan.kind, stepIndex: 1, start: false })
+    expect(resolveReviewFollowUp('正视开挖轮廓', scan)).toMatchObject({ name: 'review_scan_space', input: { reference: 'design', view: 'section' } })
+    expect(resolveReviewFollowUp('查看第5榀右拱肩', scan)).toMatchObject({ input: { reference: 'frame', index: 5, sector: '右拱肩' } })
+    expect(resolveReviewFollowUp('查看装渣二次扬尘第45秒，风量70 m³/s', air)).toMatchObject({
+      name: 'review_blast_air', input: { visualGoal: 'mucking-dust', seconds: 45, caseId: 'increased' } })
+    expect(resolveReviewFollowUp('查看装渣二次扬尘第45秒，风量70 m³/s', scan)).toBeUndefined()
+    expect(resolveReviewFollowUp('查看开挖轮廓 YK3+500', scan)).toBeUndefined()
+  })
   it('uses the requested return-air frame without borrowing independent cooling times', () => {
     expect(requestedReturnAirFrame('先看第 240 秒的制冷温度，再比较第 60 秒的 CO，用 70 m³/s 风量核对路线。'))
       .toEqual({ seconds: 60, caseId: 'increased' })
@@ -69,6 +83,13 @@ describe('agent dispatch intent gate', () => {
       name: 'review_mucking_dispatch', input: { locate: true, target: 'route' },
     })
     const handoff = scoped('blast-handoff', 'handoff')
+    expect(resolveReviewFollowUp('核对送风布置', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'supply-layout' } })
+    expect(resolveReviewFollowUp('判读当前回风浓度影响范围', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'concentration-impact' } })
+    expect(resolveReviewFollowUp('判读风流覆盖', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'wind-coverage' } })
+    expect(resolveReviewFollowUp('判读热场分布', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'thermal-distribution' } })
+    expect(resolveReviewFollowUp('核对制冷效果', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'cooling-effect' } })
+    expect(resolveReviewFollowUp('核对出渣路线与CO影响区', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'dispatch-route' } })
+    expect(resolveReviewFollowUp('恢复通风判读前画面', handoff)).toMatchObject({ input: { mode: 'inspect', visualGoal: 'restore' } })
     expect(resolveReviewFollowUp('先不要围岩', handoff)).toMatchObject({ input: { section: 'tunnel-only', locate: false } })
     expect(resolveReviewFollowUp('只看隧道侧剖', handoff)).toMatchObject({ input: { section: 'tunnel-only', locate: true } })
     expect(resolveReviewFollowUp('加上围岩', handoff)).toMatchObject({ input: { section: 'open', locate: false } })

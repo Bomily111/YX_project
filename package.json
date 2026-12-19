@@ -13,6 +13,8 @@
     "test:scenario": "vitest run tests/platform/five-asset-scenario.test.ts",
     "test:watch": "vitest",
     "build:ventilation-model": "node scripts/build_ventilation_tunnel.cjs",
+    "build:tunnel-optimized": "node scripts/optimize-tunnel-models.mjs",
+    "build:tunnel-resident": "node scripts/pack-tunnel-indices.mjs",
     "build:tsp-model": "python scripts/convert_tsp_csv.py --vp data/Vp.csv --vs data/Vs.csv --output public/data/tsp_actual && python scripts/generate_tsp_hardness.py && python scripts/generate_tsp_integrity.py",
     "preview": "vite preview",
     "convert:obj": "node scripts/obj2glb.cjs"
@@ -37,6 +39,7 @@
     "@vitejs/plugin-vue": "^6.0.1",
     "@vue/tsconfig": "^0.8.1",
     "cesium": "^1.140.0",
+    "meshoptimizer": "1.1.1",
     "obj2gltf": "^3.2.0",
     "occt-import-js": "^0.0.23",
     "opencascade.js": "^1.1.1",

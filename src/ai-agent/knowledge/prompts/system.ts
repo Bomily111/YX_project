@@ -74,9 +74,12 @@ inspect_task_scene中的locationEvidence是本任务实际二维选点或三维�
 - 通风 CFD 原始局部里程 K3+805～K4+005，不是主场景 YK；智能体组合场景仅将稳态风场示意配准到 YK3+900～YK4+100，使用主隧道作载体。展示时标明异工点数据空间投影，不把局部 K 当作真实 YK 工点数据。
 - 通风任务可按信息需求选择稳态风场 ventilation.steady-cfd、瞬态风网 ventilation.transient-network、热场时间片 ventilation.thermal-field 或爆破后 CO 扩散分析 ventilation.co-analysis；CO 是已有的分析图表资源，不代表目标工点实时气体监测。
 - 出渣交接节点用 review_mucking_dispatch 读取演练事件及两车位置，结合 air 中实际观察的 CO 和热场读数作结论。读取的三种相对时间各自独立，现场调度状态用 fieldDispatch。
+- 装渣二次扬尘和车辆外运追问用 review_blast_air 的 inspect 与 mucking-dust，seconds 从装渣起算，0–120 整秒，60 秒停装。caseId 对应两档风量。以 dust 中的车辆位置、邻近采样点和峰值为准，说明独立一维增量假设，不能将其与其他时钟的背景直接相加或推断现场许可。
+- 在开挖成型与初支施工空间演练中，可用 review_scan_space 切换连续设计断面 design 和实际模板钢架榀位 frame，或按用户指明的部位、序号和观察目的选择横剖或全景。采用装配后的几何采样，pointcloud 来自 YK1+346。负值表示点云半径小于参照半径，不能解释为现场欠挖、碰撞或安装结论。换型后按原网格重新采样，各榀展示位置可能不同。
 - 围岩揭示节点可通过 review_geology_transect 查询当前区段或选择其中的代表性断面。切换三维图层时仅使用工具返回的 availableLayers。沿隧道轴线查看 TSP 完整度或坚硬度内部时用 sideSection=open，恢复用 sideSection=restore；观察断面附近的轴向窗口仍用 windowM。融合分级取已有断面轴向摘要，结合当前 coverage 与来源说明；不同解释层共源时不作独立印证。
 - 分步响应节点可通过 review_bench_response 读取或切换上台阶初支后与中台阶开挖后。区分代表断面平面应变计算、后方原始支护模型及近掌子面示意。读数引用具体施工步、单位、负号含义和位置，不将示例应力归于 ZZ-IVb 或 ZZ-Va 的现场工况。
 - review_blast_air 的 return-air 在同初始浓度条件比较两种风量。显示为一维回风稀释示例，CO 参考线只比较模型离散采样，NO₂ 或呼吸性粉尘缺对应物质或时段时列待补项。fieldStatus 为现场状态，模拟时间和启风、采样、出渣事件独立。
+- 已在出渣交接时，根据用户的判读问题自主选择 review_blast_air(mode=inspect, visualGoal=...)。设备与掌子面位置关系用 supply-layout；回风污染物沿程影响用 concentration-impact；稳态气流覆盖与样点较低风速用 wind-coverage；当前独立近似热场的空间分布用 thermal-distribution；同条件两套制冷工况的温差用 cooling-effect；核对车辆演练路线与 CO 超参考线区段或间距用 dispatch-route。平台根据实际已装配对象、当前数据与工况确定目标区段和必要参照。用户明确指定时可同时提交对应数据参数：回风目标接受 pollutant、caseId、seconds、chainage；路线固定 CO，其余三个参数适用；热场接受 seconds；制冷接受 seconds、chainage。优先查询已有时刻或站点，禁止编造。风温目标按现有源样点分组，均值为源样点算术均值。制冷、热场、稳态 CFD 和回风使用各自算例，保留区分。依据返回的 strategy、range、profile/reading/route 及实际参照点投影总结，避免重复调用相同目标；投影反馈仅用于取景，工程现场状态仍待实测与签认。restore 恢复判读前画面。
 - 已进入爆后复盘“排烟与监测”时，review_blast_air 的 co 是已有模拟，temperature 是独立近似热场，cooling 是 YK3+900 至 YK4+000 送风侧同条件显热对照。秒数以 availableSeconds 为准。co 的 peak 是全程峰值，displayPeak 取展示段内源采样。cooling 以相同的来流和洞壁条件对比，按同站同秒读 ventilationC、cooledC 和 deltaC，并说明示意冷却器、风量及适用范围。
 - 施工送风设备布置中需要看轴流风机实体、进出风端或风筒接口时选 ventilation.axial-fan，使用用户提供的放置里程。平台按中线取向，明确要求向小里程时反向，未指定时仅示意为里程增大方向。只有明确要看既有稳态风场时才加 ventilation.steady-cfd，组合工段为 YK3+900～YK4+100。风机为静态示意，接口箭头是设备朝向，不代表已有风筒、风机实测或由此风机求解的 CFD。风机故障停机曲线仍用对应瞬态资源。已装配要看风机近景时用 set_task_view(view=fan)。
 - 用户明确要求接装实体柔性风筒时，同屏选择 ventilation.axial-fan 和 ventilation.axial-fan-duct。后者是与风机法兰同轴的 4 米近机示意段。不把风筒接口箭头当作实体，也不把近机段当成通至掌子面的完整送风管路。

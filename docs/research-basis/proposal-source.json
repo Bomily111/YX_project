@@ -9,5 +9,27 @@
     "image2.png": "图1 研究内容及其关系",
     "image4.png": "图2 总体研究技术路线"
   },
-  "scope": "研究依据提取；未改写原Word；未核验参考文献真实性"
+  "scope": "2026-11-17 历史基线",
+  "previousRevision": {
+    "sha256": "2E0B338CE15EF41F645DD8B4A116CF5C967A7ACDB733403E8AD5424580207435",
+    "readOn": "2026-12-16"
+  },
+  "latestRevision": {
+    "sha256": "A699712F4414D7FE79177E96ECA28802892622528B8732A9FE1BEF6788AF83AB",
+    "readOn": "2026-12-17",
+    "title": "AI智能体驱动的装配式隧道孪生场景自主构建与增强可视化方法",
+    "sections": {
+      "objectivesAndResearch": "P0134–P0146",
+      "technicalRouteAndExperiments": "P0150–P0156",
+      "feasibility": "P0157–P0158",
+      "innovation": "P0159–P0161",
+      "scheduleAndDeliverables": "P0162–P0172",
+      "priorWork": "P0173–P0176"
+    },
+    "figures": {
+      "image2.png": "图1 研究内容及其关系",
+      "image4.png": "图2 总体研究技术路线",
+      "image6.png": "图3 现有工作情况"
+    }
+  }
 }

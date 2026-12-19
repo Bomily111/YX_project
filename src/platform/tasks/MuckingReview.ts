@@ -6,6 +6,7 @@ import type { AirObservations } from './BlastAirReview'
 import type { AirReviewLabels } from './ConstructionReviewLabelLayout'
 import { chainageService } from '@/platform/coordinates/ChainageService'
 import { describeSteadyWind } from '@/modules/ventilation/steady-wind-review'
+import { selectDispatchScope } from './BlastAirVisualGoals'
 
 const phases = ['blast', 'fan-start', 'sampling', 'handoff'] as const
 const labels = { blast: '起爆', 'fan-start': '启风', sampling: '采样', handoff: '交接' }
@@ -15,12 +16,8 @@ function compareRouteAir(route: { start: number; end: number }, air?: AirObserva
   const reading = air?.pollutants?.co
   const zones = reading?.aboveReferenceM
   if (!reading || !zones) return
-  const overlap = zones.flatMap(zone => {
-    const start = Math.max(zone.start, route.start), end = Math.min(zone.end, route.end)
-    return start < end ? [{ start, end }] : []
-  })
+  const { intersections: overlap, distanceM: nearestM } = selectDispatchScope(route, zones)
   const formatSpan = (span: typeof route) => `${chainageService.format(span.start)}–${chainageService.format(span.end)}`
-  const nearestM = zones.length ? Math.min(...zones.map(zone => Math.max(zone.start - route.end, route.start - zone.end, 0))) : undefined
   const scope = `回风算例第 ${reading.seconds} 秒、${reading.flow[reading.caseId]} m³/s，车辆演练路线 ${formatSpan(route)}`
   const note = overlap.length ? `与 CO 超线采样区重叠于 ${overlap.map(formatSpan).join('、')}`
     : nearestM === undefined ? '所在算例的沿程样本均在线内'
@@ -96,6 +93,7 @@ export function installMuckingReview(viewer: Viewer, taskId: string, tunnelId: s
   }>()
   const controller = new AbortController()
   let scene: ReturnType<typeof installMuckingScene> | undefined
+  let eventLayout: typeof state.value
   let shownCO: NonNullable<AirObservations['pollutants']>['co']
   function updateAir(next?: AirObservations) {
     air.value = next
@@ -111,6 +109,7 @@ export function installMuckingReview(viewer: Viewer, taskId: string, tunnelId: s
     state.value = { kind, label: labels[kind], minute: event.minute, eventStation: event.station, referenceId: event.referenceId,
       fan: kind === 'blast' ? '等待启风记录' : '演练持续通风',
       vehicles: planned ? '装运位置预演' : '车辆待命示意', stations: scene.show(planned) }
+    eventLayout = state.value
   }
   async function load() {
     if (!tunnelId) { message.value = '当前工点暂无演练记录。'; return }
@@ -142,6 +141,17 @@ export function installMuckingReview(viewer: Viewer, taskId: string, tunnelId: s
   const ready = load()
   const review = {
     taskId, cycle, message, state, routeAir, air: shallowReadonly(air), ready, select, updateAir, locate: (target?: 'vehicles' | 'route') => scene?.locate(target),
+    visualContext() {
+      const placement = scene, base = eventLayout
+      if (!placement || !base || !routeAir.value) return undefined
+      return { route: placement.route, stations: base.stations, event: base.kind, routeAir: routeAir.value,
+        positionAt: placement.positionAt, setRouteEmphasis: placement.setRouteEmphasis,
+        previewDust(profile?: Parameters<typeof placement.previewDust>[0]) {
+          if (controller.signal.aborted || eventLayout !== base) return
+          placement.previewDust(profile)
+          state.value = profile ? { ...base, vehicles: `${profile.phase}预演`, stations: { loader: profile.loader, truck: profile.truck } } : base
+        } }
+    },
     inspect() {
       const at = state.value
       const phase = at ? `演练在起爆后 ${at.minute} 分钟记录${at.label}，${at.fan}，${at.vehicles}。` : message.value

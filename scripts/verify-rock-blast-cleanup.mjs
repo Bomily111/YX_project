@@ -7,7 +7,7 @@ const report={cases:[],errors:[],modules:[],passed:false}
 let page
 const state=()=>page.evaluate(async()=>{
  const d=await import('/src/utils/Common/DrawLine.ts'),{viewerService}=await import('/src/platform/viewer/ViewerService.ts'),{getBlastModel}=await import('/src/views/tunnel-module/blast.ts'),v=viewerService.require()
- return {focused:d.getFocusedTunnelSegment(),loaded:d.getLoadedTunnelSegmentIndices(),enabled:d.isDesignRockGradeModelEnabled(),labels:v.entities.values.filter(e=>String(e.id).startsWith('design-rock-grade-')).length,colored:Array.from({length:17},(_,i)=>d.getTunnelGlbSegment(i)).filter(m=>m?.ready&&(Math.abs(m.color.red-1)>.001||Math.abs(m.color.green-1)>.001||Math.abs(m.color.blue-1)>.001)).length,blastReady:!!getBlastModel()?.ready,viewerId:v.container.dataset.viewerInstanceId,renderError:document.querySelector('.cesium-widget-errorPanel')?.textContent||''}
+ return {focused:d.getFocusedTunnelSegment(),loaded:d.getLoadedTunnelSegmentIndices(),shown:d.getVisibleTunnelSegmentIndices(),enabled:d.isDesignRockGradeModelEnabled(),labels:v.entities.values.filter(e=>String(e.id).startsWith('design-rock-grade-')).length,colored:Array.from({length:17},(_,i)=>d.getTunnelGlbSegment(i)).filter(m=>m?.ready&&(Math.abs(m.color.red-1)>.001||Math.abs(m.color.green-1)>.001||Math.abs(m.color.blue-1)>.001)).length,blastReady:!!getBlastModel()?.ready,viewerId:v.container.dataset.viewerInstanceId,renderError:document.querySelector('.cesium-widget-errorPanel')?.textContent||''}
 })
 try{
  for(const mode of ['normal','pending-request','early-exit']){
@@ -37,7 +37,7 @@ try{
   if(process.env.VERIFY_BLAST_SINGLE_SEGMENT==='1'){
    for(let n=0;n<120;n++){if((await state()).loaded.includes(0))break;await page.waitForTimeout(500)}
    const carrier=await state()
-   if(carrier.focused!==0||JSON.stringify(carrier.loaded)!=='[0]')throw Error(`爆破页未只保留承载段: ${JSON.stringify(carrier)}`)
+   if(carrier.focused!==0||!carrier.loaded.includes(0)||JSON.stringify(carrier.shown)!=='[0]')throw Error(`爆破页未只显示承载段: ${JSON.stringify(carrier)}`)
    report.cases.at(-1).carrier=carrier
    if(mode==='normal'){
     await page.getByRole('button').filter({hasText:'隧洞围岩'}).click()
